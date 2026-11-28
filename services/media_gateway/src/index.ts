@@ -66,6 +66,9 @@ export interface Env {
   // The API's origin, which says whether a grant's playback session is
   // still live (Milestone 10). Without it, a session-bound grant gets 503.
   API_URL?: string;
+  MEDIA_METRICS?: {
+    writeDataPoint(value: { indexes: string[]; doubles: number[] }): void;
+  };
 }
 
 const ROUTE = new RegExp(
@@ -327,7 +330,22 @@ async function images(
 }
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handle(request, env);
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const response = await handle(request, env);
+    if (env.MEDIA_METRICS && request.method === "GET" &&
+        new URL(request.url).pathname.startsWith("/v1/") &&
+        (response.status === 200 || response.status === 206)) {
+      const bytes = Number(response.headers.get("Content-Length"));
+      if (Number.isSafeInteger(bytes) && bytes > 0) {
+        try {
+          env.MEDIA_METRICS.writeDataPoint({
+            indexes: ["media.response_bytes"], doubles: [bytes],
+          });
+        } catch {
+          // A telemetry failure must never interrupt a media response.
+        }
+      }
+    }
+    return response;
   },
 };

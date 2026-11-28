@@ -30,6 +30,7 @@
       "name": "veloraug-media",
       "workers_dev": false,
       "preview_urls": false,
+      "analytics_engine_datasets": [{ "binding": "MEDIA_METRICS", "dataset": "veloraug_media" }],
       "routes": [{ "pattern": "media.veloraug.com", "custom_domain": true }],
       "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "veloraug" }],
       "vars": {

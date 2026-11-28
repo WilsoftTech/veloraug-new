@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { type Env, attachment, handle } from "../src/index.ts";
+import worker, { type Env, attachment, handle } from "../src/index.ts";
 import { FakeBucket, signGrant } from "./support.ts";
 
 const SECRET = "a-test-signing-key-that-is-long-enough-000";
@@ -248,6 +248,20 @@ test("without a long enough signing key, nothing is served", async () => {
   env.PLAYBACK_SIGNING_KEY = undefined as unknown as string;
   assert.equal((await get(`/v1/${grant}/master.m3u8`)).status, 503);
   assert.deepEqual(bucket.requested, []);
+});
+
+test("the Worker records only aggregate bytes for a successful media body", async () => {
+  const samples: unknown[] = [];
+  env.MEDIA_METRICS = { writeDataPoint(value) { samples.push(value); } };
+  const token = await signGrant(SECRET, {
+    m: MOVIE, o: ORIGINAL, e: Math.floor(Date.now() / 1000) + 60, p: "playback",
+  });
+  const url = "https://media.example/v1/" + token + "/720p/seg_00000.m4s";
+  assert.equal((await worker.fetch(new Request(url, {
+    headers: { Range: "bytes=2-5" },
+  }), env)).status, 206);
+  await worker.fetch(new Request(url, { method: "HEAD" }), env);
+  assert.deepEqual(samples, [{ indexes: ["media.response_bytes"], doubles: [4] }]);
 });
 
 test("each grant purpose opens only its own kind of file, before R2 is read", async () => {

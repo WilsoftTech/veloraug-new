@@ -30,6 +30,7 @@ from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.concurrency import run_in_threadpool
 
+from app import audit
 from app.db import Database, DatabaseUnavailable
 from app.upload_keys import key_hash
 
@@ -191,6 +192,7 @@ class Hooks:
                     (key_hash(key),),
                 ).fetchone()
                 if claimed is None:
+                    audit.event("upload.refused", reason="invalid_key")
                     logger.info("upload refused: the key doesn't work")
                     return refuse(403, BAD_KEY)
                 key_id, item_id = claimed
@@ -270,6 +272,7 @@ def create_app(
     database = database or Database(settings.database_url.get_secret_value())
     hooks = Hooks(database)
     show_log_lines()
+    audit.configure_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

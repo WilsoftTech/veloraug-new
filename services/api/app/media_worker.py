@@ -38,6 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from app import audit
 from app.db import Database, DatabaseUnavailable
 from app.media_hooks import MediaSettings
 from app.media_publisher import Publisher, R2Settings, R2Store
@@ -812,6 +813,7 @@ class Worker:
         """Takes one claimed original as far as it can go. Returns its state."""
         source = self.upload_dir / str(original_id)
         if not source.is_file():
+            audit.event("upload.failed", reason="missing_source")
             self._set(original_id, "failed", reason="The uploaded file is missing.")
             return "failed"
         try:
@@ -822,6 +824,7 @@ class Worker:
             subprocess.TimeoutExpired,
             OSError,
         ) as refusal:
+            audit.event("upload.refused", reason="probe_refused")
             reason = (
                 str(refusal)
                 if isinstance(refusal, Refused)
@@ -870,6 +873,7 @@ class Worker:
                 duration_seconds=float(probe.duration_seconds),
             )
         except (ConversionFailed, OSError, subprocess.TimeoutExpired) as failure:
+            audit.event("upload.failed", reason="conversion_failed")
             shutil.rmtree(self.output_dir / str(original_id), ignore_errors=True)
             reason = (
                 str(failure)
@@ -968,6 +972,30 @@ class Worker:
             return True
         return False
 
+    def report_capacity(self) -> None:
+        with self.database.anonymous() as conn:
+            (seconds,) = conn.execute("""
+                select coalesce(
+                  extract(epoch from (now() - min(updated_at))), 0
+                )::bigint
+                from public.media_originals
+                where state in ('received', 'checking', 'converting', 'publishing')
+            """).fetchone()
+        audit.event("worker.queue_age", seconds=max(0, seconds))
+        for directory in {self.output_dir, self.upload_dir}:
+            if directory.is_dir():
+                audit.event(
+                    "worker.disk_headroom", free_bytes=shutil.disk_usage(directory).free
+                )
+
+    def observe_capacity(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            try:
+                self.report_capacity()
+            except (DatabaseUnavailable, OSError):
+                audit.event("worker.capacity_unavailable")
+            stop.wait(60)
+
     def run_forever(self, poll_seconds: float = 10) -> None:
         recovered = self.recover()
         if recovered:
@@ -995,6 +1023,7 @@ def main() -> None:
     handler.setFormatter(logging.Formatter("%(levelname)s:     %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
+    audit.configure_logging()
     settings = WorkerSettings()
     r2 = R2Settings()
     database = Database(settings.database_url.get_secret_value(), max_size=2)
@@ -1009,18 +1038,24 @@ def main() -> None:
             "media worker started. R2 isn't set up, so converted originals wait "
             "in 'publishing'"
         )
-    try:
-        from app import media_converter
+    from app import media_converter
 
-        Worker(
-            database,
-            settings.upload_dir,
-            settings.output_dir,
-            publisher=publisher,
-            run=media_converter.run,
-            stream=media_converter.stream,
-        ).run_forever(settings.poll_seconds)
+    worker = Worker(
+        database,
+        settings.upload_dir,
+        settings.output_dir,
+        publisher=publisher,
+        run=media_converter.run,
+        stream=media_converter.stream,
+    )
+    stop = threading.Event()
+    sampler = threading.Thread(target=worker.observe_capacity, args=(stop,))
+    sampler.start()
+    try:
+        worker.run_forever(settings.poll_seconds)
     finally:
+        stop.set()
+        sampler.join()
         database.close()
 
 
