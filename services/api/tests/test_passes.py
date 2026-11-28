@@ -975,7 +975,15 @@ def lost_order(app_db, fake, prices, user):
 
 
 @needs_database
-def test_a_lost_orders_notification_finds_its_payment(api, app_db, fake, prices):
+@pytest.mark.parametrize("queue_enabled", [False, True])
+def test_a_lost_orders_notification_finds_its_payment(
+    api, app_db, fake, prices, queue_enabled, tmp_path, monkeypatch
+):
+    if queue_enabled:
+        from app.payment_queue import PaymentQueue
+
+        queue = PaymentQueue(tmp_path / "notifications.db", lambda _: False)
+        monkeypatch.setattr(api.app.state, "payment_queue", queue)
     user = uuid.uuid4()
     payment, tracking = lost_order(app_db, fake, prices, user)
     fake.statuses[tracking] = COMPLETED
