@@ -1,0 +1,49 @@
+groups:
+  - name: veloraug-security
+    interval: 1m
+    rules:
+      - alert: VeloraAdminRoleChanged
+        expr: sum(count_over_time({app="veloraug"} | json | event=~"admin.role_added|admin.role_removed" [10m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "An admin role changed"}
+      - alert: VeloraAdminSessionBurst
+        expr: sum(count_over_time({app="veloraug"} | json | event="admin.session_observed" [10m])) > 25
+        labels: {severity: warning}
+        annotations: {summary: "Unusual admin session activity"}
+      - alert: VeloraGrantBurst
+        expr: sum(count_over_time({app="veloraug"} | json | event=~"grant.playback_issued|grant.download_issued" [5m])) > 300
+        labels: {severity: warning}
+        annotations: {summary: "Unusual media grant volume"}
+      - alert: VeloraStreamLimitBurst
+        expr: sum(count_over_time({app="veloraug"} | json | event="stream.limit_reached" [10m])) > 30
+        labels: {severity: warning}
+        annotations: {summary: "Unusual concurrent stream limit activity"}
+      - alert: VeloraPaymentMismatch
+        expr: sum(count_over_time({app="veloraug"} | json | event="payment.rejected" [10m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "A provider payment did not match its expected values"}
+      - alert: VeloraCallbackBurst
+        expr: sum(count_over_time({app="veloraug"} | json | event="payment.notification_received" [5m])) > 100
+        labels: {severity: warning}
+        annotations: {summary: "Unusual provider notification volume"}
+      - alert: VeloraUploadFailures
+        expr: sum(count_over_time({app="veloraug"} | json | event=~"upload.refused|upload.failed" [10m])) > 10
+        labels: {severity: warning}
+        annotations: {summary: "Repeated upload failures"}
+      - alert: VeloraWorkerLag
+        expr: max(max_over_time({app="veloraug"} | json | event="worker.queue_age" | unwrap seconds | __error__="" [5m])) > 3600
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "An upload has exceeded the worker queue age budget"}
+      - alert: VeloraWorkerDisk
+        expr: min(min_over_time({app="veloraug"} | json | event="worker.disk_headroom" | unwrap free_bytes | __error__="" [5m])) < 10737418240
+        labels: {severity: critical}
+        annotations: {summary: "Worker storage has under 10 GiB free"}
+      - alert: VeloraAuditExporter
+        expr: sum(count_over_time({app="veloraug"} | json | event="audit.export_unavailable" [5m])) > 2
+        labels: {severity: critical}
+        annotations: {summary: "The independent audit exporter is failing"}
+      - alert: VeloraAuditDeliveryLag
+        expr: max(max_over_time({app="veloraug"} | json | event="audit.export_delivered" | unwrap seconds | __error__="" [5m])) > 300
+        labels: {severity: warning}
+        annotations: {summary: "An audit event took over five minutes to deliver"}

@@ -133,6 +133,17 @@ services:
     # Leaves one core's worth for the API while a film converts.
     cpus: 3
 
+  audit-exporter:
+    profiles: [security-audit]
+    image: veloraug-api:prod
+    command: ["python", "-m", "app.audit_exporter"]
+    env_file:
+      - path: /opt/veloraug/env/audit.env
+        required: true
+    networks: [audit]
+    restart: unless-stopped
+    logging: *logging
+
   # The Cloudflare Tunnel. The token says which tunnel this is; the public
   # hostnames are set in the Cloudflare dashboard.
   cloudflared:
@@ -154,3 +165,4 @@ networks:
   edge: {}
   # tusd, its hooks and the worker. The API isn't on it.
   uploads: {}
+  audit: {}

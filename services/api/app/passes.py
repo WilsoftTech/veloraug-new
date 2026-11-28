@@ -360,6 +360,7 @@ def apply_status(
     now: datetime,
     *,
     give_up_after: timedelta = GIVE_UP_AFTER,
+    audit_admin_id: UUID | None = None,
 ) -> str:
     """Records Pesapal's status of one payment, in the viewer's transaction.
     Answers the payment's state afterwards. Seeing the same status again
@@ -373,6 +374,11 @@ def apply_status(
     if row is None:
         raise LookupError(payment_id)
     payment = Payment(*row)
+    conn.execute(
+        "select set_config('app.audit_source', 'provider', true), "
+        "set_config('app.audit_admin_id', %s, true)",
+        (str(audit_admin_id) if audit_admin_id is not None else "",),
+    )
     details = (status.payment_method, status.confirmation_code)
 
     if payment.state == "refunded":
@@ -705,6 +711,8 @@ def settle_stale(
     stale: list[tuple[UUID, UUID, str | None]],
     now: datetime,
     after: timedelta,
+    *,
+    audit_admin_id: UUID | None = None,
 ) -> Settled:
     """Settles payments left started or pending past `after`: those sent to
     Pesapal are asked about first, so one paid after all is completed and
@@ -727,7 +735,12 @@ def settle_stale(
             continue
         with db.as_user(user_id) as conn:
             states[payment_id] = apply_status(
-                conn, payment_id, status, now, give_up_after=after
+                conn,
+                payment_id,
+                status,
+                now,
+                give_up_after=after,
+                audit_admin_id=audit_admin_id,
             )
     return Settled(checked=len(states), states=states, pesapal_down=down)
 

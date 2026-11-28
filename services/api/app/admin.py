@@ -608,6 +608,7 @@ def lookups_in_background(db: Database, client: TmdbClient, user_id: UUID) -> No
 def me(user: AdminUser) -> Me:
     """200 for an admin, 403 for anyone else signed in. The app shows its
     Admin menu on 200."""
+    audit.event("admin.session_observed", admin_id=user.user_id)
     return Me(user_id=user.user_id, admin=True)
 
 

@@ -1,0 +1,11 @@
+# Historical, verified non-secret fixtures and documentation placeholders.
+509f70b8ce862537896120261719aa4c4bb80c36:apps/client/test/pesapal_view_test.dart:generic-api-key:17
+47e8ffe310dd99f2cba890bd76107fa09d4c7cc5:docs/step-10h-live-runbook.md:generic-api-key:51
+0465255b7dcd5ff4b52aec564cd7380ac51d9baf:services/media_gateway/test/sessions.test.ts:generic-api-key:13
+1561df9f4c2e020b7a82ecd4c32db9785acac9e5:services/api/tests/test_config.py:generic-api-key:200
+5178233a18984eb2bb8c91f240f0c8bbc50193f6:services/api/tests/test_viewer.py:generic-api-key:24
+8523942d8e1e99080ae163a2001542a9d4352505:services/api/tests/test_admin.py:generic-api-key:23
+8523942d8e1e99080ae163a2001542a9d4352505:services/media_gateway/test/images.test.ts:generic-api-key:8
+7c90cdfe180ec298c82401cc6e3dc6c60edd7797:services/media_gateway/.dev.vars.example:generic-api-key:10
+7c90cdfe180ec298c82401cc6e3dc6c60edd7797:services/media_gateway/test/gateway.test.ts:generic-api-key:7
+9afea8afd2c5466049e388edc2c3b45c28955692:services/api/tests/test_playback.py:generic-api-key:38

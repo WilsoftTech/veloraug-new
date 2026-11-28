@@ -498,6 +498,7 @@ def pesapal_notification(
     Pesapal asks for: status 200 once checked, 500 if it couldn't be, so
     Pesapal tries again. Safe to repeat: a second notification changes
     nothing."""
+    audit.event("payment.notification_received")
     if not _TRACKING.fullmatch(tracking_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Not a tracking ID.")
     try:

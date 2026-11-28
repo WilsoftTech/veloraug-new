@@ -7,7 +7,7 @@ phone number, a token, a device secret, a grant, or Pesapal's keys.
 
 import json
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 logger = logging.getLogger("veloraug.audit")
@@ -32,6 +32,9 @@ ALLOWED = frozenset(
         "for_sale",
         "featured",
         "price_ugx",
+        "seconds",
+        "free_bytes",
+        "active_streams",
     }
 )
 
@@ -44,11 +47,74 @@ def _plain(value: object) -> object:
     return value
 
 
-def event(name: str, **fields: object) -> dict:
+def configure_logging() -> None:
+    """Enable structured security events on the service's standard error stream."""
+    if not any(
+        getattr(handler, "veloraug_audit", False) for handler in logger.handlers
+    ):
+        handler = logging.StreamHandler()
+        handler.veloraug_audit = True
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+
+NUMERIC = frozenset(
+    {"amount_ugx", "count", "price_ugx", "seconds", "free_bytes", "active_streams"}
+)
+SAFE_PLANS = frozenset(
+    {
+        "day",
+        "week",
+        "month",
+        "velora_start",
+        "velora_flex",
+        "velora_duo",
+        "velora_prime",
+        "velora_max",
+        "velora_pro",
+    }
+)
+SAFE_REASONS = frozenset(
+    {
+        "viewer",
+        "admin",
+        "user",
+        "replaced",
+        "removed",
+        "signed_out",
+        "idle",
+        "pass_ended",
+        "device_removed",
+        "user_ended",
+        "stream_limit",
+        "conversion_failed",
+        "missing_source",
+        "probe_refused",
+        "invalid_key",
+    }
+)
+
+
+def event(name: str, *, level: int = logging.INFO, **fields: object) -> dict:
     """Logs one event and answers what was logged, for tests."""
-    record = {"event": name}
+    record = {"event": name, "occurred_at": datetime.now(UTC).isoformat()}
     for key, value in fields.items():
-        if key in ALLOWED and value is not None:
-            record[key] = _plain(value)
-    logger.info(json.dumps(record, separators=(",", ":"), sort_keys=True))
+        if key not in ALLOWED or value is None:
+            continue
+        if key == "reason" and (
+            not isinstance(value, str) or value not in SAFE_REASONS
+        ):
+            continue
+        if key.endswith("_id") and key != "plan_id" and not isinstance(value, UUID):
+            continue
+        if key == "plan_id" and (not isinstance(value, str) or value not in SAFE_PLANS):
+            continue
+        if key == "pass_starts_at" and not isinstance(value, datetime):
+            continue
+        if key in NUMERIC and (not isinstance(value, int) or isinstance(value, bool)):
+            continue
+        if key in ("for_sale", "featured") and not isinstance(value, bool):
+            continue
+        record[key] = _plain(value)
+    logger.log(level, json.dumps(record, separators=(",", ":"), sort_keys=True))
     return record

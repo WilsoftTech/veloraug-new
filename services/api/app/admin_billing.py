@@ -65,7 +65,9 @@ def settle_stale_payments(
         stale = passes.stale_payments(conn, now, after, SETTLE_BATCH)
     if not stale:
         return None
-    settled = passes.settle_stale(app_db, request.app.state.pesapal, stale, now, after)
+    settled = passes.settle_stale(
+        app_db, request.app.state.pesapal, stale, now, after, audit_admin_id=admin_id
+    )
     if settled.checked:
         audit.event("admin.payments_settled", admin_id=admin_id, count=settled.checked)
         logger.info(
@@ -868,7 +870,12 @@ def recheck_payment(
         answer = passes.NO_ANSWER
     with app_db.as_user(owner) as conn:
         now_state = passes.apply_status(
-            conn, payment_id, answer, _now(), give_up_after=after
+            conn,
+            payment_id,
+            answer,
+            _now(),
+            give_up_after=after,
+            audit_admin_id=user.user_id,
         )
     audit.event("admin.payment_rechecked", admin_id=user.user_id, payment_id=payment_id)
     logger.info(

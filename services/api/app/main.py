@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app import audit
 from app.account import IdentityDeleter
 from app.account_routes import router as account_router
 from app.admin import router as admin_router
@@ -42,6 +43,7 @@ def create_app(
     """Build the application. Tests pass their own settings, verifier,
     databases, TMDB refresher and client, playback granter and Pesapal."""
     settings = settings or Settings()
+    audit.configure_logging()
     if pesapal is None and settings.pesapal_configured:
         pesapal = PesapalClient(
             settings.pesapal_consumer_key.get_secret_value(),

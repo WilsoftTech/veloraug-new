@@ -884,6 +884,7 @@ def test_audit_events_drop_anything_not_allowed(caplog):
         )
     assert record == {
         "event": "payment.started",
+        "occurred_at": record["occurred_at"],
         "payment_id": str(uuid.UUID(int=1)),
         "amount_ugx": 6000,
     }

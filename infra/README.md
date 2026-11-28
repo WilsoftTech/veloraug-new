@@ -117,6 +117,22 @@ bash /opt/veloraug/repo/infra/deploy.sh
 
 Logs are rotated by Docker: five files of 20 MB per service. Every service restarts by itself, after a crash or a reboot.
 
+### Audit export and alerting
+
+Reconcile the Alembic head with the earlier security PRs before release. Apply the additive security audit migration before deploying the API and enabling the exporter. Role changes, payment transitions, pass grants, and plan changes are recorded in the database transaction that commits the change. Runtime application roles have no direct access to the audit tables. Keep the audit tables and delivery records during rollback.
+
+The migration creates `veloraug_audit_reader` without a login. Provision its dedicated login and secret in Neon. This role can read events and insert delivery receipts. Use it only for the exporter. Record the audit retention period in the release record and restrict database-owner and external audit-store access.
+
+Put `VELORAUG_AUDIT_DATABASE_URL`, `VELORAUG_AUDIT_SINK_URL`, and `VELORAUG_AUDIT_SINK_TOKEN` in `/opt/veloraug/env/audit.env` with mode 600. Start the exporter with `docker compose -f infra/compose.prod.yaml --profile security-audit up -d audit-exporter`. The independent HTTPS receiver must authenticate the bearer token, accept one JSON event per POST, deduplicate by `Idempotency-Key` and acknowledge with a 2xx response after durable storage. Non-2xx responses leave the event pending. A lost acknowledgement can cause a retry with the same ID. Stopping or replacing the exporter preserves the database delivery checkpoint.
+
+Send the API, hook, converter worker, and exporter JSON security events and the independent receiver's committed events to the restricted Loki stream labelled `app=veloraug`. Forward only the JSON event objects. Import [the alert rules](monitoring/security-alerts.yaml) into the Loki ruler and connect an approved Alertmanager receiver. Review exporter downtime and delivery lag together and verify an admin role change, payment discrepancy and grant burst using a disposable fixture. CI runs the same synthetic checks against a local Loki instance.
+
+Configure an external alert from the [media response bytes query](monitoring/media-response-bytes.sql) against Workers Analytics Engine, with a starting threshold of 10 GiB in five minutes. Use a restricted analytics-read credential in the monitoring system. The Worker reports response lengths and a constant metric name. Compare these estimates with Cloudflare billing and actual transfer metrics before tuning the threshold. Keep raw Worker request URLs out of log exports.
+
+### Security checks in pull requests
+
+Install pre-commit and run `pre-commit install` to scan staged changes with the pinned Gitleaks hook. The Security workflow runs full API, JavaScript and Flutter suites, redacted history scanning, dependency advisory checks, container package scans and synthetic alert checks. Set the Security workflow jobs as required checks in the main branch ruleset before production rollout. Keep checks that execute fork code read-only and free of production credentials. Review alerts and advisory findings with synthetic or redacted evidence.
+
 ### Deploy the web app and sign-in pages
 
 Both are static files served by Cloudflare Workers, `veloraug-app` on `app.veloraug.com` and `veloraug-auth` on `auth.veloraug.com`, with no code and no `workers.dev` address. They are built and deployed from this PC. Their production settings are public and tracked: [`apps/client/dart_defines.prod.json`](../apps/client/dart_defines.prod.json) and [`apps/auth_pages/.env.prod`](../apps/auth_pages/.env.prod).

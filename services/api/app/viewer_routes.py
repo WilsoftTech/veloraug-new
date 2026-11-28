@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from starlette.background import BackgroundTask
 
-from app import account, devices, discovery, passes, playback, ratelimit, viewer
+from app import account, audit, devices, discovery, passes, playback, ratelimit, viewer
 from app.auth import VerifiedUser, current_user
 from app.db import Database
 from app.images import ImageUrls
@@ -503,6 +503,8 @@ def grant_playback(
                     conn, user.user_id, device, entitlement, item_id, now
                 )
             except devices.DeviceProblem as problem:
+                if problem.code == "stream_limit":
+                    audit.event("stream.limit_reached", user_id=user.user_id)
                 raise device_refusal(problem) from None
             until = entitlement.ends_at
         if visible and original is not None:
@@ -512,6 +514,7 @@ def grant_playback(
     if original is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_READY)
     grant = granter.grant(item_id, original, until=until, session_id=session_id)
+    audit.event("grant.playback_issued", item_id=item_id)
     # The item only: never the user, the grant or the address.
     playback_logger.info("Playback granted for item %s", item_id)
     return PlaybackOut(
@@ -611,6 +614,7 @@ def grant_download(
         until=entitlement.ends_at if entitlement else None,
         seconds=playback.DOWNLOAD_GRANT_SECONDS,
     )
+    audit.event("grant.download_issued", item_id=item_id)
     playback_logger.info("Download granted for item %s", item_id)
     return DownloadOut(
         playlist_url=grant.playlist_url,
