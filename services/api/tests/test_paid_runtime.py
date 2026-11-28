@@ -32,7 +32,7 @@ def paid_runtime(monkeypatch):
     ("name", "value", "result", "message"),
     [
         ("PASSES_REQUIRED", "true", 0, "Viewer passes required: OK"),
-        ("PASSES_REQUIRED", None, 1, "Viewer passes required: CHECK"),
+        ("PASSES_REQUIRED", None, 1, "API settings could not be validated."),
         ("PASSES_REQUIRED", "false", 1, "Viewer passes required: CHECK"),
         ("ENVIRONMENT", "development", 1, "Production API environment: CHECK"),
         (
