@@ -784,6 +784,7 @@ class _BuyPassScreenState extends State<BuyPassScreen> {
             child: BuyPassScreen.paymentView(
               context,
               checkout.paymentPage,
+              _api!.baseUrl,
               _returned,
             ),
           ),

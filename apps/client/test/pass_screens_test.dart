@@ -35,7 +35,7 @@ void main() {
       return browserOpens;
     };
     // Pesapal's page inside the app, without a real web view.
-    BuyPassScreen.paymentView = (context, page, onReturned) {
+    BuyPassScreen.paymentView = (context, page, apiBaseUrl, onReturned) {
       if (shown.isEmpty || shown.last != page) shown.add(page);
       returnFromPesapal = onReturned;
       return Text('Pesapal form: $page');

@@ -11,8 +11,10 @@ a token or Pesapal's keys.
 """
 
 import html
+import json
 import logging
 import re
+import secrets
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -342,8 +344,10 @@ def checkout(
         )
     except PesapalError as error:
         with db.as_user(user.user_id) as conn:
-            passes.refused_by_pesapal(conn, payment.id, str(error))
-        logger.warning("payment %s not started: %s", payment.id, error)
+            passes.refused_by_pesapal(
+                conn, payment.id, "Pesapal could not start the payment"
+            )
+        logger.warning("payment %s not started (%s)", payment.id, type(error).__name__)
         audit.event("payment.not_started", payment_id=payment.id, user_id=user.user_id)
         if isinstance(error, PesapalUnavailable):
             raise HTTPException(
@@ -432,13 +436,13 @@ RETURN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VeloraUG</title>
-<style>
+<style nonce="{nonce}">
 body {{ font-family: system-ui, sans-serif; background: #0b0b10; color: #f2f2f5;
   display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 16px; }}
 main {{ max-width: 28rem; text-align: center; }}
 </style></head>
 <body><main><h1>{title}</h1><p>{message}</p></main>
-<script>
+<script nonce="{nonce}">
 // Shown inside VeloraUG, in the app's frame: tell the app, which checks the
 // payment itself, and don't ask the viewer to close a tab. The message
 // carries nothing secret, and the app only answers it by checking.
@@ -446,8 +450,9 @@ if (window.top !== window.self) {{
   document.querySelector("h1").textContent = "Confirming your payment";
   document.querySelector("p").textContent =
     "VeloraUG is checking with Pesapal. This takes a few seconds.";
-  try {{ window.parent.postMessage("veloraug:pesapal-returned", "*"); }}
-  catch (error) {{}}
+  for (const origin of {origins}) {{
+    window.parent.postMessage("veloraug:pesapal-returned", origin);
+  }}
 }}
 </script></body></html>
 """
@@ -479,9 +484,23 @@ def pesapal_return(
             "You can close this tab and go back to VeloraUG, which shows when "
             "your payment has gone through.",
         )
+    origins = request.app.state.settings.allowed_origins
+    ancestors = " ".join(origins) if origins else "'none'"
+    nonce = secrets.token_urlsafe(24)
     return HTMLResponse(
-        RETURN_PAGE.format(title=html.escape(title), message=html.escape(message)),
-        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        RETURN_PAGE.format(
+            title=html.escape(title),
+            message=html.escape(message),
+            nonce=nonce,
+            origins=json.dumps(origins).replace("<", "\\u003c"),
+        ),
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; base-uri 'none'; form-action 'none'; "
+                f"frame-ancestors {ancestors}; script-src 'nonce-{nonce}'; "
+                f"style-src 'nonce-{nonce}'"
+            ),
+        },
     )
 
 
@@ -507,7 +526,7 @@ def pesapal_notification(
             logger.warning("Pesapal notified an unknown payment")
             audit.event("payment.unknown_notification")
     except PesapalUnavailable as error:
-        logger.warning("Pesapal notification not checked: %s", error)
+        logger.warning("Pesapal notification not checked (%s)", type(error).__name__)
         done = False
     return JSONResponse(
         {

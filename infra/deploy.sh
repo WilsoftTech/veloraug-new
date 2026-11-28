@@ -80,8 +80,7 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 [ "$state" = healthy ] || {
-  "${COMPOSE[@]}" logs --tail 40 api
-  fail "the API isn't healthy ($state). Its last log lines are above"
+  fail "the API is not healthy ($state). Inspect its logs on the server."
 }
 echo "api: healthy"
 

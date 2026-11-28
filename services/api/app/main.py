@@ -147,6 +147,19 @@ def create_app(
         allow_headers=["Authorization", "Content-Type", "X-Velora-Device"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault(
+            "Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'"
+        )
+        if request.url.path != "/api/v1/passes/return":
+            response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
+
     @app.exception_handler(DatabaseUnavailable)
     def database_unavailable(request: Request, error: DatabaseUnavailable):
         logger.warning("Database unavailable: %s", error)

@@ -75,3 +75,12 @@ def test_the_catalogue_without_a_database_is_unavailable(client):
         client.get(f"/api/v1/editions/{'0' * 8}-0000-0000-0000-{'0' * 12}").status_code
         == 503
     )
+
+
+def test_api_response_is_private_and_cannot_be_framed(client):
+    headers = client.get("/health").headers
+    assert headers["cache-control"] == "no-store"
+    assert headers["referrer-policy"] == "no-referrer"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]

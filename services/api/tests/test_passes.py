@@ -647,8 +647,16 @@ def test_the_return_page_checks_the_payment_and_never_echoes(api, fake, prices):
     assert "Payment received" in page.text
     # Only the page's own script: nothing from the address is echoed.
     assert "alert(1)" not in page.text
-    assert page.text.count("<script>") == 1
-    assert 'postMessage("veloraug:pesapal-returned", "*")' in page.text
+    assert page.text.count("<script nonce=") == 1
+    assert 'postMessage("veloraug:pesapal-returned", origin)' in page.text
+    assert 'const origin of ["http://localhost:8765"]' in page.text
+    assert (
+        "frame-ancestors http://localhost:8765;"
+        in page.headers["content-security-policy"]
+    )
+    assert "x-frame-options" not in page.headers
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["referrer-policy"] == "no-referrer"
     assert my_pass(api, user)["active"] is True
     # Unknown or malformed: the same polite page, nothing checked.
     other = api.get("/api/v1/passes/return", params={"OrderTrackingId": "x<y"})
@@ -797,3 +805,25 @@ def test_the_database_refuses_passes_that_dont_match_a_payment(app_url, prices):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("select email from public.admins")
         conn.rollback()
+
+
+@needs_database
+def test_checkout_redacts_upstream_errors(api, prices, monkeypatch, caplog):
+    from app.pesapal import PesapalError
+
+    marker = "provider-contact-marker"
+
+    def refused(**kwargs):
+        raise PesapalError(marker + "\nsecond line")
+
+    monkeypatch.setattr(api.app.state.pesapal, "submit_order", refused)
+    response = api.post(
+        "/api/v1/passes/checkout",
+        json={"plan_id": "velora_start", "email": "viewer@example.test"},
+        headers=as_user(uuid.uuid4()),
+    )
+    assert response.status_code == 502
+    (reason,) = prices.execute("select reason from public.payments").fetchone()
+    assert reason == "Pesapal could not start the payment"
+    assert marker not in response.text
+    assert marker not in caplog.text

@@ -262,3 +262,20 @@ def test_the_notification_address_is_registered_as_get():
         "url": "https://api.example/x",
         "ipn_notification_type": "GET",
     }
+
+
+def test_provider_refusal_drops_arbitrary_code_and_message():
+    def respond(request):
+        if request.url.path.endswith("/RequestToken"):
+            return httpx2.Response(200, json={"token": "fake-token"})
+        return httpx2.Response(
+            400,
+            json={"error": {"code": "code-marker", "message": "contact-marker\nline"}},
+        )
+
+    with PesapalClient(
+        "key", "secret", transport=httpx2.MockTransport(respond)
+    ) as client:
+        with pytest.raises(PesapalError) as error:
+            order(client)
+    assert str(error.value) == "Pesapal refused (400)"
