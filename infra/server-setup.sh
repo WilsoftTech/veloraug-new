@@ -19,11 +19,11 @@ sudo install -d -o "$USER" -g "$USER" -m 755 "$ROOT"
 # Secrets: readable by the deploy account only.
 install -d -m 700 "$ROOT/env"
 # tusd and the media worker run as 1000:1000 (infra/compose.prod.yaml).
-sudo install -d -o 1000 -g 1000 -m 750 "$ROOT/uploads" "$ROOT/output"
+sudo install -d -o 1000 -g 1000 -m 750 "$ROOT/uploads" "$ROOT/output" "$ROOT/converter"
 ls -ld "$ROOT" "$ROOT/env" "$ROOT/uploads" "$ROOT/output"
 
 say "Empty settings files, mode 600"
-for name in api media r2 tunnel; do
+for name in api media r2 tunnel hook upload; do
   file="$ROOT/env/$name.env"
   if [ ! -e "$file" ]; then
     install -m 600 /dev/null "$file"
@@ -54,8 +54,17 @@ Host github.com
 EOF
   chmod 600 "$HOME/.ssh/config"
 fi
-ssh-keyscan -t ed25519 github.com 2>/dev/null >>"$HOME/.ssh/known_hosts"
-sort -u -o "$HOME/.ssh/known_hosts" "$HOME/.ssh/known_hosts"
+# GitHub's Ed25519 host key, pinned (VUG-SEC-012). Published with its
+# fingerprint, SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU, at
+# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+# Kept in its own file, so an older trust-on-first-use entry in known_hosts
+# can't vouch for another key. Git then refuses any host that differs.
+GITHUB_HOST_KEY='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+GITHUB_HOSTS="$HOME/.ssh/veloraug_github_hosts"
+install -d -m 700 "$HOME/.ssh"
+printf '%s\n' "$GITHUB_HOST_KEY" >"$GITHUB_HOSTS"
+chmod 600 "$GITHUB_HOSTS"
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=$GITHUB_HOSTS -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no"
 
 say "The repository"
 if [ -d "$ROOT/repo/.git" ]; then

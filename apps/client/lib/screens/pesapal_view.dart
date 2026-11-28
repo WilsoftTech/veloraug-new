@@ -9,7 +9,10 @@ library;
 
 import 'package:flutter/widgets.dart';
 
-export 'pesapal_view_io.dart' if (dart.library.js_interop) 'pesapal_view_web.dart';
+import '../api/pass_api.dart';
+
+export 'pesapal_view_io.dart'
+    if (dart.library.js_interop) 'pesapal_view_web.dart';
 
 /// Builds the payment page for [page]. [onReturned] is called once Pesapal
 /// sends the viewer back to VeloraUG's return address: on Android the view
@@ -18,13 +21,32 @@ export 'pesapal_view_io.dart' if (dart.library.js_interop) 'pesapal_view_web.dar
 typedef PesapalViewBuilder = Widget Function(
   BuildContext context,
   Uri page,
+  Uri apiBaseUrl,
   VoidCallback onReturned,
 );
 
-/// The API's return address, `/api/v1/passes/return`, where Pesapal sends
-/// the viewer after paying. Never a page on Pesapal's own site.
-bool isReturnAddress(Uri url) {
-  final host = url.host.toLowerCase();
-  final onPesapal = host == 'pesapal.com' || host.endsWith('.pesapal.com');
-  return !onPesapal && url.path.endsWith('/api/v1/passes/return');
+const paymentReturnPath = '/api/v1/passes/return';
+const returnedMessage = 'veloraug:pesapal-returned';
+
+bool isReturnAddress(Uri url, Uri apiBaseUrl) =>
+    url.hasAuthority &&
+    (url.scheme == 'https' || url.scheme == 'http') &&
+    url.userInfo.isEmpty &&
+    url.origin == apiBaseUrl.origin &&
+    url.path == paymentReturnPath;
+
+bool isPaymentReturnMessage(String origin, String message, Uri apiBaseUrl) =>
+    origin == apiBaseUrl.origin && message == returnedMessage;
+
+enum PaymentNavigation { allow, returned, useBrowser }
+
+PaymentNavigation paymentNavigation(
+  Uri url,
+  Uri apiBaseUrl, {
+  required bool isMainFrame,
+}) {
+  if (!isMainFrame) return PaymentNavigation.allow;
+  if (isReturnAddress(url, apiBaseUrl)) return PaymentNavigation.returned;
+  if (isPesapalPage(url)) return PaymentNavigation.allow;
+  return PaymentNavigation.useBrowser;
 }

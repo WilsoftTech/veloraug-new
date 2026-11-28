@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
@@ -66,6 +67,7 @@ class Settings(BaseSettings):
     # ("expired"). Paid later after all, it is still honoured.
     payment_timeout_minutes: int = Field(default=60, ge=5, le=1440)
     public_api_url: str | None = None
+    payment_queue_path: Path | None = None
 
     @field_validator("pesapal_ipn_id")
     @classmethod
@@ -108,8 +110,10 @@ class Settings(BaseSettings):
             parts = urlsplit(origin)
             is_exact = (
                 parts.scheme in ("http", "https")
-                and parts.netloc
-                and "*" not in origin
+                and parts.hostname
+                and re.fullmatch(r"[a-zA-Z0-9.\-:\[\]]+", parts.netloc)
+                and parts.port != 0
+                and origin == f"{parts.scheme}://{parts.netloc}"
                 and not (parts.path or parts.query or parts.fragment)
             )
             if not is_exact:
@@ -283,5 +287,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Production needs VELORAUG_PLAYBACK_SIGNING_KEY and "
                 "VELORAUG_MEDIA_GATEWAY_URL"
+            )
+        if (
+            self.environment == "production"
+            and "passes_required" not in self.model_fields_set
+        ):
+            raise ValueError(
+                "Production needs an explicit VELORAUG_PASSES_REQUIRED setting"
             )
         return self

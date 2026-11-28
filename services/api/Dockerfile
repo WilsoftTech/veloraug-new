@@ -16,10 +16,11 @@ COPY app ./app
 
 # The files above stay owned by root, so this user can read but not change them.
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin veloraug
+RUN install -d -o veloraug -g veloraug -m 700 /var/lib/veloraug-payments
 USER veloraug
 
 EXPOSE 8000
 
 # 0.0.0.0 lets connections from outside the container reach Uvicorn. Which
 # computers can reach the container is decided where the port is published.
-CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import '../l10n/l10n.dart';
+import 'pesapal_view.dart';
 
 /// What Pesapal's page may do inside the frame. It can run, keep its
 /// session, send its forms, and open a bank's card check in a new window.
@@ -13,24 +14,29 @@ const frameSandbox =
     'allow-scripts allow-same-origin allow-forms allow-popups '
     'allow-popups-to-escape-sandbox allow-modals';
 
-/// What the API's return page posts when it loads inside the frame.
-const returnedMessage = 'veloraug:pesapal-returned';
-
 /// Pesapal's page in an `<iframe>`, inside the app.
 Widget platformPesapalView(
   BuildContext context,
   Uri page,
+  Uri apiBaseUrl,
   VoidCallback onReturned,
-) => _FramePesapalView(key: ValueKey(page), page: page, onReturned: onReturned);
+) => _FramePesapalView(
+  key: ValueKey((page, apiBaseUrl)),
+  page: page,
+  apiBaseUrl: apiBaseUrl,
+  onReturned: onReturned,
+);
 
 class _FramePesapalView extends StatefulWidget {
   const _FramePesapalView({
     super.key,
     required this.page,
+    required this.apiBaseUrl,
     required this.onReturned,
   });
 
   final Uri page;
+  final Uri apiBaseUrl;
   final VoidCallback onReturned;
 
   @override
@@ -63,7 +69,12 @@ class _FramePesapalViewState extends State<_FramePesapalView> {
     final from = event.source;
     if (from == null || from != frame.contentWindow) return;
     final data = event.data;
-    if (data.isA<JSString>() && (data as JSString).toDart == returnedMessage) {
+    if (data.isA<JSString>() &&
+        isPaymentReturnMessage(
+          event.origin,
+          (data as JSString).toDart,
+          widget.apiBaseUrl,
+        )) {
       _returned = true;
       widget.onReturned();
     }

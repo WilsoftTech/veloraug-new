@@ -89,12 +89,40 @@ Each container gets only the files it needs. Every value is production's own: ne
 
 | File | Read by | What goes in it |
 | --- | --- | --- |
-| `api.env` | `api` | As [`services/api/.env.example`](../services/api/.env.example), with production values: `VELORAUG_ALLOWED_ORIGINS=["https://app.veloraug.com"]`, the default branch's Neon Auth URL and client IDs, `veloraug_app`'s and `veloraug_editor`'s pooled connections to the default branch, the production signing key, `VELORAUG_MEDIA_GATEWAY_URL=https://media.veloraug.com`, `VELORAUG_PUBLIC_API_URL=https://api.veloraug.com`, `VELORAUG_PASSES_REQUIRED=false`. `VELORAUG_ENVIRONMENT=production` is set by the Compose file |
+| `api.env` | `api` | As [`services/api/.env.example`](../services/api/.env.example), with production values: `VELORAUG_ALLOWED_ORIGINS=["https://app.veloraug.com"]`, the default branch's Neon Auth URL and client IDs, `veloraug_app`'s and `veloraug_editor`'s pooled connections to the default branch, the production signing key, `VELORAUG_MEDIA_GATEWAY_URL=https://media.veloraug.com`, `VELORAUG_PUBLIC_API_URL=https://api.veloraug.com`, and `VELORAUG_PASSES_REQUIRED`: `true` for the paid service, `false` only for an approved free pilot. Production refuses to start without it. `VELORAUG_ENVIRONMENT=production` is set by the Compose file |
 | `media.env` | `media-hooks`, `media-worker` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch |
 | `r2.env` | `media-worker` | `VELORAUG_R2_ENDPOINT`, `VELORAUG_R2_BUCKET=veloraug`, and a key pair that can write that bucket only |
 | `tunnel.env` | `cloudflared` | `TUNNEL_TOKEN=`, from the tunnel's page in the Cloudflare dashboard |
 
 To edit one: `nano /opt/veloraug/env/api.env`, then deploy again. Paste values in the editor on the server, never in a chat or a message.
+
+### Upload and payment safeguards
+
+The tunnel still sends uploads to `tusd:8080`. This service checks a short-lived resume credential before relaying requests to private storage. The current admin web app can reauthorize a saved unfinished upload. For older Python uploader state, an admin can request a fresh credential for the original via the admin API's `POST /api/v1/admin/uploads/{original_id}/resume` route. Append that credential as a URL fragment to the saved `url` field on the uploader's machine. The CLI sends it in the `Upload-Resume` header. Keep it out of tickets and logs.
+
+Generate two independent random values of at least 32 characters. Put `VELORAUG_MEDIA_HOOK_SECRET` in `hook.env` and `VELORAUG_UPLOAD_RESUME_KEY` in `upload.env`. Give both files mode 600. For development, use the ignored `services/api/.env.hook` and `services/api/.env.upload` files. On an existing host, create `/opt/veloraug/converter` with owner UID and GID 1000 and mode 750. The converter uses a private Unix socket, a read-only input mount and an isolated network namespace. Keep its output on capacity-monitored storage with reserved host space.
+
+Release the updated admin web app before switching upload ingress. Check creation, pause, resume and reauthorization on development using a short synthetic film. Rotate the resume key to invalidate outstanding credentials and reauthorize unfinished uploads. Preserve the upload data directory through changes. Keep authenticated ingress in place during rollback or pause uploads.
+
+The production API stores pending Pesapal notifications in the `payment-queue` Docker volume. Keep that volume across restarts and rollbacks. The API acknowledges a durable enqueue. Its worker verifies provider status before updating billing state. Reconcile delayed payments before removing any queue state.
+
+Set the edge request budget for the catalogue search, payment callback and upload routes in Cloudflare. Apply the two earlier security changes before deploying this phase and verify checkout recovery and media grants together in development.
+
+### Verify a paid release
+
+On the deployment host, run `bash /opt/veloraug/repo/infra/deploy.sh --check-paid-runtime`. This checks the configuration inherited by the running API container and prints the image ID and last successful deploy record. The commit record is an operator record, separate from the image identity. The check runs locally on the host and exits before the deployment steps. A nonzero result needs investigation. If it reports that checkout is unconfigured, verify whether sales are scheduled to be open.
+
+For a paid release, correct any mismatch in the deployment settings under change control, recreate the affected service and rerun the check. A container restart alone keeps the old environment. Record the UTC time, image ID, recorded commit and check outcomes in the private release record.
+
+| Owner check | Evidence to record privately |
+| --- | --- |
+| Cloudflare | Compare the active media Worker version, route, API origin and R2 binding with the production section of [wrangler.jsonc](../services/media_gateway/wrangler.jsonc). Verify the private bucket's public development URL and public custom-domain settings, tunnel hostnames, cache rules for private media, admin Access, upload/API WAF rules and access-log permissions. Record policy IDs and outcomes. |
+| Neon | Verify the intended branch, runtime roles and grants, IP restrictions, backup/restore window, and OAuth client/redirect registrations. Record branch and policy identifiers. |
+| Pesapal | Verify the merchant environment, registered notification endpoint and any outstanding settlement anomalies in the merchant dashboard. |
+| Google Play | Compare the app-signing certificate fingerprint against the production App Links file and confirm the upload key's status separately. |
+| Deployment owner | Before a new bootstrap, compare the GitHub SSH host fingerprint with [GitHub's published fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) through an independent trusted channel. Review security events in a restricted log sink. Use synthetic events on development to check redaction and record whether the event actually arrived. |
+
+If actual misuse is observed, preserve redacted evidence and restrict the affected operation under incident change control. For download abuse, a temporary edge rule can suspend new download-grant requests while allowing ordinary playback. Existing grants retain their original expiry unless separately invalidated. For a verified credential disclosure, replace the credential at its issuer and in each consumer, revoke the exposed credential and verify the replacement. Keep raw URLs, provider errors, credentials and customer identifiers out of release records. For rollback, use a known-good paid configuration and the current valid credentials, then repeat the runtime and provider checks.
 
 ### Deploy
 
@@ -105,7 +133,7 @@ ssh -i $HOME\.ssh\veloraug_server.key ubuntu@130.61.208.54
 bash /opt/veloraug/repo/infra/deploy.sh
 ```
 
-[`deploy.sh`](deploy.sh) checks the settings files, pulls `main`, builds, restarts what changed, waits for the API to be healthy and checks `https://api.veloraug.com/health` through the tunnel. It never runs migrations. If the pull brings a new migration, it stops before restarting anything: run the migration on production from your own terminal, as for development, then run `deploy.sh --migrated`. `--no-pull` rebuilds what is already checked out.
+[`deploy.sh`](deploy.sh) checks the settings files, pulls `main` over SSH that trusts only GitHub's pinned host key, builds, checks the new API accepts its settings, restarts what changed, waits for the API to be healthy and checks `https://api.veloraug.com/health` through the tunnel. It never runs migrations. If the pull brings a new migration, it stops before restarting anything: run the migration on production from your own terminal, as for development, then run `deploy.sh --migrated`. `--no-pull` rebuilds what is already checked out.
 
 | Task | Command, on the server, in `/opt/veloraug/repo` |
 | --- | --- |
@@ -119,7 +147,7 @@ Logs are rotated by Docker: five files of 20 MB per service. Every service resta
 
 ### Audit export and alerting
 
-Reconcile the Alembic head with the earlier security PRs before release. Apply the additive security audit migration before deploying the API and enabling the exporter. Role changes, payment transitions, pass grants, and plan changes are recorded in the database transaction that commits the change. Runtime application roles have no direct access to the audit tables. Keep the audit tables and delivery records during rollback.
+Revision 0021 follows the checkout and access migration 0020. Apply the additive security audit migration before deploying the API and enabling the exporter. Role changes, payment transitions, pass grants, and plan changes are recorded in the database transaction that commits the change. Runtime application roles have no direct access to the audit tables. Keep the audit tables and delivery records during rollback.
 
 The migration creates `veloraug_audit_reader` without a login. Provision its dedicated login and secret in Neon. This role can read events and insert delivery receipts. Use it only for the exporter. Record the audit retention period in the release record and restrict database-owner and external audit-store access.
 
@@ -132,6 +160,21 @@ Configure an external alert from the [media response bytes query](monitoring/med
 ### Security checks in pull requests
 
 Install pre-commit and run `pre-commit install` to scan staged changes with the pinned Gitleaks hook. The Security workflow runs full API, JavaScript and Flutter suites, redacted history scanning, dependency advisory checks, container package scans and synthetic alert checks. Set the Security workflow jobs as required checks in the main branch ruleset before production rollout. Keep checks that execute fork code read-only and free of production credentials. Review alerts and advisory findings with synthetic or redacted evidence.
+
+### Production security sign-off
+
+Record the outcomes in the private release record. The running deployment and provider settings need direct owner verification.
+
+| Check | Evidence to record |
+| --- | --- |
+| Oracle host and Cloudflare Tunnel | Confirm SSH accepts public keys, root and password login are disabled, and the listening ports, host firewall and Oracle ingress rules match the intended topology. Verify the GitHub deploy key is read-only, the pinned GitHub host key, tunnel origins, admin Access rules, and protection of log access. |
+| Neon | Verify the production branch, TLS, connection pools, and ingress allowlist. Check that the API, editor and media roles are neither owners nor superusers and lack `BYPASSRLS`. Check retained backups and PITR. Rehearse recovery on a disposable development database and record the restore point, application schema version and sampled record counts. |
+| R2 | Confirm the private media bucket has public development URLs and public custom domains disabled. Verify the publisher credential's bucket scope and that the gateway has the intended binding. |
+| Android release | Compare the installed Play release package and signing certificate to the App Links statement. When Play App Signing is enabled, use the app-signing certificate in Play Console. Check the merged release manifest, verified app link, Keystore-backed sign-in persistence, and sign-out on a release build. Permanent downloads remain available in the Downloads folder. |
+| Checkout and browsers | Exercise Pesapal's sandbox mobile-money flow and each supported card authentication flow on a development build. Try both in-app checkout and the external browser. On Android, a top-level navigation to a bank handoff uses the existing browser checkout button. On the web, check that the framed API return posts back to the app and the external browser option still works. The API remains the source of payment status. |
+| Headers and logs | Inspect development responses for no-store, no-referrer and nosniff. Confirm only the configured app can frame the checkout return. Check web CSP violations in the browser console during sign-in, playback, downloads, uploads and checkout before considering enforcement. At the edge, check that callback queries and provider error details are excluded from shared logs. |
+
+The API container starts with Uvicorn access logging disabled. Keep that setting if rolling back the image, and restrict access to older log archives. Preserve the external-browser checkout flow if a supported bank challenge needs a handoff. Enable HSTS only after validating HTTPS for every hostname the policy would cover.
 
 ### Deploy the web app and sign-in pages
 

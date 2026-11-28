@@ -6,6 +6,7 @@
 #   bash /opt/veloraug/repo/infra/deploy.sh --migrated  # the same, once a new
 #                                                       # migration has been run
 #   bash /opt/veloraug/repo/infra/deploy.sh --no-pull   # rebuild what's checked out
+#   bash /opt/veloraug/repo/infra/deploy.sh --check-paid-runtime  # inspect only
 #
 # It stops, changing nothing that is running, if the settings files are
 # missing or readable by others, or if the pull brings a migration and
@@ -17,6 +18,21 @@ ROOT=/opt/veloraug
 REPO="$ROOT/repo"
 COMPOSE=(docker compose -f "$REPO/infra/compose.prod.yaml")
 PUBLIC_HEALTH=https://api.veloraug.com/health
+
+if [[ $# == 1 && $1 == --check-paid-runtime ]]; then
+  container=$("${COMPOSE[@]}" ps -q api)
+  [[ -n "$container" ]] || { echo "The API is not running." >&2; exit 1; }
+  docker inspect --format 'Running API image ID: {{.Image}}' "$container"
+  if [[ -f "$ROOT/deployed-commit" ]]; then
+    revision=$(cat "$ROOT/deployed-commit")
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid deployed-commit record." >&2; exit 1; }
+    echo "Last successful deploy recorded: $revision"
+  else
+    echo "Last successful deploy: no commit recorded"
+  fi
+  docker exec -i "$container" python -B - < "$REPO/infra/check_paid_runtime.py"
+  exit
+fi
 
 migrated=false
 pull=true
@@ -32,7 +48,7 @@ fail() { echo "STOPPED: $*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
 
 say "Settings files"
-for name in api media r2 tunnel; do
+for name in api media r2 tunnel hook upload; do
   file="$ROOT/env/$name.env"
   [ -s "$file" ] || fail "$file is missing or empty"
   mode=$(stat -c %a "$file")
@@ -49,6 +65,17 @@ before=$(cat "$DEPLOYED_FILE" 2>/dev/null || git rev-parse HEAD)
 if $pull; then
   say "Pulling main"
   [ -z "$(git status --porcelain)" ] || fail "the checkout has local changes; see git status"
+  # GitHub's Ed25519 host key, pinned (VUG-SEC-012). Published with its
+  # fingerprint, SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU, at
+  # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+  # Kept in its own file, so an older trust-on-first-use entry in known_hosts
+  # can't vouch for another key. Git then refuses any host that differs.
+  GITHUB_HOST_KEY='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+  GITHUB_HOSTS="$HOME/.ssh/veloraug_github_hosts"
+  install -d -m 700 "$HOME/.ssh"
+  printf '%s\n' "$GITHUB_HOST_KEY" >"$GITHUB_HOSTS"
+  chmod 600 "$GITHUB_HOSTS"
+  export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=$GITHUB_HOSTS -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no"
   git fetch --quiet origin main
   git checkout --quiet main
   git merge --ff-only --quiet origin/main
@@ -70,6 +97,10 @@ fi
 say "Building"
 "${COMPOSE[@]}" build --pull
 
+say "Checking API settings before restart"
+"${COMPOSE[@]}" run --rm --no-deps -T api python -c 'from app.config import Settings; Settings()' \
+  || fail "the API refuses its settings (above); nothing was restarted"
+
 say "Starting"
 "${COMPOSE[@]}" up -d --remove-orphans
 
@@ -80,8 +111,7 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 [ "$state" = healthy ] || {
-  "${COMPOSE[@]}" logs --tail 40 api
-  fail "the API isn't healthy ($state). Its last log lines are above"
+  fail "the API isn't healthy ($state). Inspect its logs on the server before sharing any details."
 }
 echo "api: healthy"
 
