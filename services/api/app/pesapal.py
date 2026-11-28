@@ -302,14 +302,10 @@ class PesapalClient:
         if response.status_code != 200 or (
             isinstance(error, dict) and any(error.get(k) for k in ("code", "message"))
         ):
-            message = error.get("message") if isinstance(error, dict) else None
             code = error.get("code") if isinstance(error, dict) else None
-            raise PesapalError(
-                f"Pesapal refused ({response.status_code}"
-                + (f", {str(code)[:50]}" if code else "")
-                + (f": {str(message)[:150]}" if message else "")
-                + ")"
-            )
+            # Only recognized diagnostic categories cross the provider boundary.
+            category = ", invalid_amount" if code == "invalid_amount" else ""
+            raise PesapalError(f"Pesapal refused ({response.status_code}{category})")
         return data
 
 

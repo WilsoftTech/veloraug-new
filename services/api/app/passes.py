@@ -17,6 +17,7 @@ running now decides the limits.
 """
 
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -457,11 +458,13 @@ def _matches(payment: Payment, status: Status) -> str | None:
     if status.merchant_reference != str(payment.id):
         return "Pesapal's reference isn't this payment's"
     if (status.currency or "").upper() != CURRENCY:
-        return f"paid in {status.currency or 'an unknown currency'}, not {CURRENCY}"
-    if status.amount is None or round(status.amount) != payment.amount_ugx:
-        return f"paid {status.amount}, not {payment.amount_ugx}"
-    if abs(status.amount - payment.amount_ugx) > 0.001:
-        return f"paid {status.amount}, not exactly {payment.amount_ugx}"
+        return "Payment currency did not match"
+    if (
+        status.amount is None
+        or not math.isfinite(status.amount)
+        or (abs(status.amount - payment.amount_ugx) > 0.001)
+    ):
+        return "Payment amount did not match"
     return None
 
 
@@ -578,7 +581,7 @@ def apply_status(
               reason = %s
             where id = %s
             """,
-            (status.payment_method, (status.description or "Failed")[:300], payment.id),
+            (status.payment_method, "Pesapal reported the payment failed", payment.id),
         )
         if payment.state != "failed":
             audit.event(
@@ -775,7 +778,9 @@ def refresh(
         raise
     except PesapalError as error:
         # Pesapal may refuse to report a payment nobody has paid yet.
-        logger.info("payment %s not reported yet: %s", payment.id, error)
+        logger.info(
+            "payment %s not reported yet (%s)", payment.id, type(error).__name__
+        )
         status = Status(None, "", None, None, None, None, None)
     with db.as_user(user_id) as conn:
         return apply_status(conn, payment.id, status, now, give_up_after=give_up_after)
@@ -834,7 +839,9 @@ def settle_stale(
                 down = True
                 continue
             except PesapalError as error:
-                logger.info("payment %s not reported: %s", payment_id, error)
+                logger.info(
+                    "payment %s not reported (%s)", payment_id, type(error).__name__
+                )
         elif tracking_id is not None and client is not None:
             continue
         with db.as_user(user_id) as conn:

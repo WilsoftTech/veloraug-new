@@ -110,8 +110,10 @@ class Settings(BaseSettings):
             parts = urlsplit(origin)
             is_exact = (
                 parts.scheme in ("http", "https")
-                and parts.netloc
-                and "*" not in origin
+                and parts.hostname
+                and re.fullmatch(r"[a-zA-Z0-9.\-:\[\]]+", parts.netloc)
+                and parts.port != 0
+                and origin == f"{parts.scheme}://{parts.netloc}"
                 and not (parts.path or parts.query or parts.fragment)
             )
             if not is_exact:

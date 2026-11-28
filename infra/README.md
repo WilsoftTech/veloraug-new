@@ -145,6 +145,21 @@ bash /opt/veloraug/repo/infra/deploy.sh
 
 Logs are rotated by Docker: five files of 20 MB per service. Every service restarts by itself, after a crash or a reboot.
 
+### Production security sign-off
+
+Record the outcomes in the private release record. The running deployment and provider settings need direct owner verification.
+
+| Check | Evidence to record |
+| --- | --- |
+| Oracle host and Cloudflare Tunnel | Confirm SSH accepts public keys, root and password login are disabled, and the listening ports, host firewall and Oracle ingress rules match the intended topology. Verify the GitHub deploy key is read-only, the pinned GitHub host key, tunnel origins, admin Access rules, and protection of log access. |
+| Neon | Verify the production branch, TLS, connection pools, and ingress allowlist. Check that the API, editor and media roles are neither owners nor superusers and lack `BYPASSRLS`. Check retained backups and PITR. Rehearse recovery on a disposable development database and record the restore point, application schema version and sampled record counts. |
+| R2 | Confirm the private media bucket has public development URLs and public custom domains disabled. Verify the publisher credential's bucket scope and that the gateway has the intended binding. |
+| Android release | Compare the installed Play release package and signing certificate to the App Links statement. When Play App Signing is enabled, use the app-signing certificate in Play Console. Check the merged release manifest, verified app link, Keystore-backed sign-in persistence, and sign-out on a release build. Permanent downloads remain available in the Downloads folder. |
+| Checkout and browsers | Exercise Pesapal's sandbox mobile-money flow and each supported card authentication flow on a development build. Try both in-app checkout and the external browser. On Android, a top-level navigation to a bank handoff uses the existing browser checkout button. On the web, check that the framed API return posts back to the app and the external browser option still works. The API remains the source of payment status. |
+| Headers and logs | Inspect development responses for no-store, no-referrer and nosniff. Confirm only the configured app can frame the checkout return. Check web CSP violations in the browser console during sign-in, playback, downloads, uploads and checkout before considering enforcement. At the edge, check that callback queries and provider error details are excluded from shared logs. |
+
+The API container starts with Uvicorn access logging disabled. Keep that setting if rolling back the image, and restrict access to older log archives. Preserve the external-browser checkout flow if a supported bank challenge needs a handoff. Enable HSTS only after validating HTTPS for every hostname the policy would cover.
+
 ### Deploy the web app and sign-in pages
 
 Both are static files served by Cloudflare Workers, `veloraug-app` on `app.veloraug.com` and `veloraug-auth` on `auth.veloraug.com`, with no code and no `workers.dev` address. They are built and deployed from this PC. Their production settings are public and tracked: [`apps/client/dart_defines.prod.json`](../apps/client/dart_defines.prod.json) and [`apps/auth_pages/.env.prod`](../apps/auth_pages/.env.prod).

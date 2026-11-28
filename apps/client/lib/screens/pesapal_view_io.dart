@@ -12,17 +12,25 @@ import 'pesapal_view.dart';
 Widget platformPesapalView(
   BuildContext context,
   Uri page,
+  Uri apiBaseUrl,
   VoidCallback onReturned,
-) => _AppPesapalView(key: ValueKey(page), page: page, onReturned: onReturned);
+) => _AppPesapalView(
+  key: ValueKey((page, apiBaseUrl)),
+  page: page,
+  apiBaseUrl: apiBaseUrl,
+  onReturned: onReturned,
+);
 
 class _AppPesapalView extends StatefulWidget {
   const _AppPesapalView({
     super.key,
     required this.page,
+    required this.apiBaseUrl,
     required this.onReturned,
   });
 
   final Uri page;
+  final Uri apiBaseUrl;
   final VoidCallback onReturned;
 
   @override
@@ -57,24 +65,25 @@ class _AppPesapalViewState extends State<_AppPesapalView> {
       ..loadRequest(widget.page);
   }
 
-  /// Pesapal's page and the bank's card checks load here. The return
-  /// address never does: the app takes over there. A main page that isn't
-  /// a secure web page, such as `intent:` or `tel:`, is refused. Android
-  /// can't refuse a frame inside the page, so those are let through.
   NavigationDecision _allow(NavigationRequest request) {
     final url = Uri.tryParse(request.url);
     if (url == null) return NavigationDecision.prevent;
-    if (isReturnAddress(url)) {
-      if (!_returned) {
-        _returned = true;
-        widget.onReturned();
-      }
-      return NavigationDecision.prevent;
+    switch (paymentNavigation(
+      url,
+      widget.apiBaseUrl,
+      isMainFrame: request.isMainFrame,
+    )) {
+      case PaymentNavigation.allow:
+        return NavigationDecision.navigate;
+      case PaymentNavigation.returned:
+        if (!_returned) {
+          _returned = true;
+          widget.onReturned();
+        }
+      case PaymentNavigation.useBrowser:
+        if (mounted) setState(() => _failed = true);
     }
-    if (!request.isMainFrame) return NavigationDecision.navigate;
-    return url.scheme == 'https'
-        ? NavigationDecision.navigate
-        : NavigationDecision.prevent;
+    return NavigationDecision.prevent;
   }
 
   void _reload() {
@@ -115,9 +124,7 @@ class _AppPesapalViewState extends State<_AppPesapalView> {
             controller: _controller,
             // The page scrolls itself, inside the screen's own scrolling.
             gestureRecognizers: {
-              Factory<OneSequenceGestureRecognizer>(
-                EagerGestureRecognizer.new,
-              ),
+              Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
             },
           ),
           if (_progress < 100)
