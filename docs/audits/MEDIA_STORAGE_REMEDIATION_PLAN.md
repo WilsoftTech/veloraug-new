@@ -10,9 +10,20 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > **Milestone 3** is on branch `feat/media-lifecycle-m3`, stacked on Milestone 2, and not deployed. It does Phase 3 and fixes A04-1 and A04-3: disk-aware upload admission in `pre-create`, under an advisory lock, from a worker-written capacity snapshot, with a manual pause. The browser queue now holds new uploads while the server is full. See [STORAGE_ARCHITECTURE.md](../architecture/STORAGE_ARCHITECTURE.md).
 >
+> **Milestone 4** is on branch `feat/media-lifecycle-m4`, stacked on Milestone 3, and not deployed. It does Phase 4 and fixes A05-1 and A06-1. Its cleanup:
+> - classifies every local file by category;
+> - dry-runs by default, and is disabled unless `VELORAUG_MEDIA_CLEANUP_ENABLED=true`;
+> - acts only on the categories named, re-checking each entry under a row lock;
+> - records every action in `media_cleanup_actions`;
+> - quarantines orphans for 72 hours;
+> - ends uploads only past the 14-day resume window;
+> - can discard failed originals.
+>
+> Procedure: [MEDIA_STORAGE_RUNBOOK.md](../operations/MEDIA_STORAGE_RUNBOOK.md).
+>
 > Still open:
 > - Phase 1 item 6 (safer deploys).
-> - Phases 2, 4, 6, 7 and 8.
+> - Phases 2, 6, 7 and 8.
 
 The phases are ordered by what they do:
 

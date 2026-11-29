@@ -3,6 +3,9 @@
     python -m app.media_ops report [--json]
     python -m app.media_ops requeue-failed (--code CODE | --reason TEXT) [--apply]
     python -m app.media_ops admission (status | pause --reason TEXT | resume)
+    python -m app.media_ops cleanup --category NAME[,NAME] [--apply]
+    python -m app.media_ops cleanup-history [--limit N]
+    python -m app.media_ops discard-failed --id ID [--apply]
 
 `report` is read-only. It lists every entry in the upload and output folders
 with its original's state, and says which would be eligible for cleanup and
@@ -20,6 +23,12 @@ a re-upload. It changes states only, never files.
 app/media_admission.py). Uploads already in progress carry on. The pause is
 also shown with the worker's last capacity snapshot.
 
+`cleanup` runs app/media_cleanup.py for the categories named, and nothing
+else. Without --apply it prints exactly what would be done. --apply works
+only with VELORAUG_MEDIA_CLEANUP_ENABLED=true, and records every action in
+media_cleanup_actions, which `cleanup-history` shows. `discard-failed` marks
+one failed original for removal, so the worker deletes its source.
+
 All use VELORAUG_MEDIA_* settings, as the worker does, and print IDs, states
 and sizes only: never paths outside the media folders, URLs or credentials.
 """
@@ -28,154 +37,35 @@ import argparse
 import json
 import os
 import sys
-import time
 import uuid
-from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from pathlib import Path
 
 from app import media_admission
 from app.db import Database
+from app.media_cleanup import (
+    ACTIONS,
+    Cleaner,
+    CleanupBusy,
+    CleanupDisabled,
+    CleanupPolicy,
+    CleanupSettings,
+    Entry,
+    discard_failed,
+    history,
+    summary,
+)
 from app.media_worker import Worker, WorkerSettings
 
-# Never touched or counted: the volume's own marker, tusd's lock files.
-IGNORED_SUFFIXES = (".lock",)
-# A partial upload untouched this long is listed for review. Proposed default,
-# not a decision: see the remediation plan.
-ABANDONED_UPLOAD_HOURS = 24
 
-
-@dataclass
-class Entry:
-    folder: str  # "uploads" or "output"
-    name: str
-    original_id: str | None
-    state: str | None
-    bytes: int
-    verdict: str  # "eligible", "review" or "excluded"
-    reason: str
-
-
-def tree_bytes(path: Path) -> int:
-    """Bytes under a path, never following a symbolic link."""
-    if path.is_symlink():
-        return 0
-    if path.is_file():
-        return path.stat().st_size
-    total = 0
-    for root, _dirs, files in os.walk(path, followlinks=False):
-        for name in files:
-            try:
-                item = Path(root) / name
-                if not item.is_symlink():
-                    total += item.stat().st_size
-            except OSError:
-                continue
-    return total
-
-
-def parse_id(name: str) -> uuid.UUID | None:
-    stem = name[: -len(".info")] if name.endswith(".info") else name
-    try:
-        value = uuid.UUID(stem)
-    except ValueError:
-        return None
-    return value if str(value) == stem else None
-
-
-def classify(
-    folder: str,
-    path: Path,
-    original_id: uuid.UUID | None,
-    found: tuple | None,
-    now: float,
-) -> tuple[str, str]:
-    """(verdict, reason) for one entry. Eligible only where the database says
-    the files have no further use; anything uncertain is review or excluded."""
-    if path.is_symlink():
-        return "excluded", "symbolic link: never followed or deleted"
-    if original_id is None:
-        return "review", "name isn't an original's ID"
-    if found is None:
-        return "review", "no database record (orphan): quarantine for review"
-    state, size_bytes, lease_live = found
-    if lease_live:
-        return "excluded", "a worker holds it under a live lease"
-    if state in ("ready",):
-        return "eligible", "published and verified in R2; local copy left behind"
-    if state == "removed":
-        return "eligible", "removed; local copy left behind"
-    if state == "refused":
-        return "eligible", "refused file; never kept"
-    if folder == "output" and state in ("received", "failed"):
-        return "eligible", "stale conversion workspace; conversion always restarts"
-    if state == "uploading":
-        try:
-            idle = now - path.stat().st_mtime
-        except OSError:
-            idle = 0
-        if idle >= ABANDONED_UPLOAD_HOURS * 3600:
-            return "review", f"partial upload idle {idle / 3600:.0f} h: owner decides"
-        return "excluded", "upload may still resume"
-    if state == "failed":
-        return "excluded", "failed original's source: kept so it can be requeued"
-    if state == "removing":
-        return "excluded", "the worker's own removal will delete it"
-    return "excluded", f"needed: original is {state}"
-
-
-def inventory(database: Database, upload_dir: Path, output_dir: Path) -> list[Entry]:
-    entries: list[tuple[str, Path, uuid.UUID | None]] = []
-    for folder, root in (("uploads", upload_dir), ("output", output_dir)):
-        for item in sorted(root.iterdir()):
-            if item.name.startswith(".") or item.name.endswith(IGNORED_SUFFIXES):
-                continue
-            entries.append((folder, item, parse_id(item.name)))
-    ids = list({i for *_, i in entries if i is not None})
-    found: dict[uuid.UUID, tuple] = {}
-    if ids:
-        with database.anonymous() as conn:
-            for original_id, state, size, live in conn.execute(
-                """
-                select id, state, size_bytes,
-                       coalesce(lease_expires_at > now(), false)
-                from public.media_originals where id = any(%s)
-                """,
-                (ids,),
-            ):
-                found[original_id] = (state, size, live)
-    now = time.time()
-    result = []
-    for folder, path, original_id in entries:
-        record = found.get(original_id) if original_id else None
-        verdict, reason = classify(folder, path, original_id, record, now)
-        result.append(
-            Entry(
-                folder=folder,
-                name=path.name,
-                original_id=str(original_id) if original_id else None,
-                state=record[0] if record else None,
-                bytes=tree_bytes(path),
-                verdict=verdict,
-                reason=reason,
-            )
-        )
-    return result
-
-
-def summary(entries: list[Entry]) -> dict:
-    totals: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "bytes": 0})
-    for entry in entries:
-        group = totals[f"{entry.verdict}: {entry.reason}"]
-        group["count"] += 1
-        group["bytes"] += entry.bytes
-    verdicts = Counter()
-    for entry in entries:
-        verdicts[entry.verdict] += entry.bytes
-    return {
-        "by_reason": dict(sorted(totals.items())),
-        "bytes_by_verdict": dict(verdicts),
-    }
+def inventory(
+    database: Database,
+    upload_dir: Path,
+    output_dir: Path,
+    policy: CleanupPolicy | None = None,
+) -> list[Entry]:
+    """Every local entry with its verdict and category: see app/media_cleanup.py."""
+    return Cleaner(database, upload_dir, output_dir, policy).inventory()
 
 
 def queue_summary(database: Database) -> list[tuple]:
@@ -264,6 +154,46 @@ def admission_command(database: Database, args) -> int:
     return 0
 
 
+def cleanup_command(database: Database, settings, args) -> int:
+    categories = [c.strip() for c in args.category.split(",") if c.strip()]
+    unknown = [c for c in categories if c not in ACTIONS]
+    if unknown:
+        print(f"unknown categories: {', '.join(unknown)}")
+        print(f"known: {', '.join(sorted(ACTIONS))}")
+        return 2
+    cleaner = Cleaner(
+        database,
+        settings.upload_dir,
+        settings.output_dir,
+        CleanupSettings().policy(),
+        operator=args.by,
+    )
+    try:
+        result = cleaner.run(categories, apply=args.apply)
+    except CleanupDisabled:
+        print(
+            "Cleanup is disabled. Set VELORAUG_MEDIA_CLEANUP_ENABLED=true for this "
+            "command once the dry run has been reviewed. Nothing was changed."
+        )
+        return 3
+    except CleanupBusy:
+        print("Another cleanup is running. Nothing was changed.")
+        return 4
+    total = sum(e.bytes for e in result.planned)
+    verb = "Done" if result.applied else "DRY RUN: would act on"
+    print(f"{verb} {len(result.planned)} entr(y/ies), {gb(total)}:")
+    for e in result.planned:
+        print(
+            f"  {ACTIONS[e.category]:<10} {e.folder}/{e.name}  {gb(e.bytes)}  "
+            f"{e.category}: {e.reason}"
+        )
+    if result.applied:
+        print()
+        print(f"outcomes: {dict(result.outcomes)}; freed {gb(result.bytes_freed)}")
+        print(f"run {result.run_id}: see `cleanup-history`")
+    return 0
+
+
 def gb(value: int) -> str:
     return f"{value / 1e9:.2f} GB"
 
@@ -283,12 +213,22 @@ def main(argv: list[str] | None = None) -> int:
     gate.add_argument("action", choices=["status", "pause", "resume"])
     gate.add_argument("--reason", default=None)
     gate.add_argument("--by", default=os.environ.get("USER", "operator"))
+    clean = commands.add_parser("cleanup", help="clean named categories")
+    clean.add_argument("--category", required=True)
+    clean.add_argument("--apply", action="store_true")
+    clean.add_argument("--by", default=os.environ.get("USER", "operator"))
+    past = commands.add_parser("cleanup-history", help="recent cleanup actions")
+    past.add_argument("--limit", type=int, default=50)
+    drop = commands.add_parser("discard-failed", help="remove one failed original")
+    drop.add_argument("--id", required=True, type=uuid.UUID)
+    drop.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "admission" and args.action == "pause" and not args.reason:
         parser.error("pause needs --reason, which admins will see")
 
     settings = WorkerSettings()
-    database = Database(settings.database_url.get_secret_value(), max_size=1)
+    # Cleanup holds its lock on one connection while acting on another.
+    database = Database(settings.database_url.get_secret_value(), max_size=3)
     database.open()
     try:
         worker = Worker(
@@ -303,6 +243,24 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if args.command == "admission":
             return admission_command(database, args)
+        if args.command == "cleanup":
+            return cleanup_command(database, settings, args)
+        if args.command == "cleanup-history":
+            for row in history(database, args.limit):
+                at, status, action, category, folder, name, size, detail, by = row
+                print(
+                    f"  {at:%Y-%m-%d %H:%M} {status:<11} {action:<10} "
+                    f"{category:<19} {folder}/{name}  {gb(size)}  {by}"
+                    + (f"  ({detail})" if detail else "")
+                )
+            return 0
+        if args.command == "discard-failed":
+            if not args.apply:
+                print(f"DRY RUN: would mark {args.id} for removal if it is failed.")
+                return 0
+            done = discard_failed(database, args.id)
+            print("marked for removal" if done else "not failed: nothing changed")
+            return 0 if done else 1
         if args.command == "report":
             entries = inventory(database, settings.upload_dir, settings.output_dir)
             totals = summary(entries)
@@ -337,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
                 for e in entries:
                     print(
                         f"  {e.folder:<7} {e.name:<42} {e.state or '-':<11} "
-                        f"{gb(e.bytes):>10}  {e.verdict}: {e.reason}"
+                        f"{gb(e.bytes):>10}  {e.verdict}: {e.category}: {e.reason}"
                     )
             return 0
         candidates = requeue_candidates(

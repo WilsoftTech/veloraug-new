@@ -124,4 +124,4 @@ docker compose -f infra/compose.prod.yaml exec media-worker \
 - **review**: an orphan, an unknown name, or a partial upload idle for 24 hours or more. The owner decides.
 - **excluded**: needed, leased, may still resume, a failed source kept for requeueing, or a symbolic link.
 
-There's no deletion command yet. One will come only after the owner has reviewed this report in production.
+Since Milestone 4 each entry also has a category, and `media_ops cleanup` acts on named categories. It is disabled by default and recorded in `media_cleanup_actions`. See [the runbook](../operations/MEDIA_STORAGE_RUNBOOK.md).

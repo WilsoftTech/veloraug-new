@@ -687,8 +687,12 @@ class Worker:
         publisher: Publisher | None = None,
         stream: Callable[..., subprocess.CompletedProcess] | None = None,
         policy: Policy | None = None,
+        cleaner=None,
     ) -> None:
         self.database = database
+        # app.media_cleanup.Cleaner, for routine cleanup. It acts only when
+        # cleanup is enabled and categories are set for it to do by itself.
+        self.cleaner = cleaner
         self.upload_dir = upload_dir
         self.output_dir = output_dir
         self.run = run
@@ -1432,6 +1436,8 @@ class Worker:
         self.sweep_finished_uploads()
         # Before claiming, so a deleted draft's upload is never converted.
         self.purge_deleted()
+        if self.cleaner is not None:
+            self.cleaner.maybe_run_auto()
         if (
             self.publisher is not None
             and self._cleanup_streak < self.policy.cleanup_per_cycle
@@ -1663,7 +1669,9 @@ def main() -> None:
     audit.configure_logging()
     settings = WorkerSettings()
     r2 = R2Settings()
-    database = Database(settings.database_url.get_secret_value(), max_size=2)
+    # The loop, the heartbeat, the capacity snapshot, and routine cleanup's
+    # lock alongside its work.
+    database = Database(settings.database_url.get_secret_value(), max_size=4)
     database.open()
     publisher = None
     if r2.configured:
@@ -1676,6 +1684,17 @@ def main() -> None:
             "in 'publishing'"
         )
     from app import media_converter
+    from app.media_cleanup import Cleaner, CleanupSettings
+
+    cleanup = CleanupSettings().policy()
+    cleaner = Cleaner(
+        database, settings.upload_dir, settings.output_dir, cleanup, operator="worker"
+    )
+    logger.info(
+        "cleanup %s; automatic categories: %s",
+        "enabled" if cleanup.enabled else "disabled",
+        ", ".join(cleanup.auto_categories) or "none",
+    )
 
     worker = Worker(
         database,
@@ -1685,6 +1704,7 @@ def main() -> None:
         run=media_converter.run,
         stream=media_converter.stream,
         policy=settings.policy(),
+        cleaner=cleaner,
     )
     problem = worker.storage_problem()
     if problem is not None:

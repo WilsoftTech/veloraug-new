@@ -514,6 +514,14 @@ def test_the_storage_report_classifies_every_entry_and_deletes_nothing(
     partial = new_original(owner_url, uploads, state="uploading")
     old = time.time() - 48 * 3600
     os.utime(uploads / str(partial), (old, old))
+    # Idle counts from the later of the file's last change and the upload's
+    # start, so the upload must be old too.
+    with psycopg.connect(owner_url) as conn:
+        conn.execute(
+            "update public.media_originals set created_at = now() - "
+            "interval '48 hours' where id = %s",
+            (partial,),
+        )
     (uploads / "notes.txt").write_text("not ours")
     orphan = "0b6f9c5e-1d1a-4c7e-9a49-0a3f0c3c1a11"
     (uploads / orphan).write_bytes(b"y" * 50)
