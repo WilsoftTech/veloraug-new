@@ -1442,6 +1442,7 @@ class Worker:
         self.purge_deleted()
         if self.cleaner is not None:
             self.cleaner.maybe_run_auto()
+            self.cleaner.run_requests()
         if (
             self.publisher is not None
             and self._cleanup_streak < self.policy.cleanup_per_cycle
@@ -1535,6 +1536,23 @@ class Worker:
                 """,
                 {**found, "worker": self.policy.worker_id},
             )
+            # An hourly sample, kept 30 days, for the dashboard's trend.
+            conn.execute(
+                """
+                insert into public.media_capacity_history
+                  (sampled_at, free_bytes, total_bytes)
+                select now(), %s, %s
+                where not exists (
+                  select from public.media_capacity_history
+                  where sampled_at > now() - interval '1 hour'
+                )
+                """,
+                (found["free_bytes"], found["total_bytes"]),
+            )
+            conn.execute(
+                "delete from public.media_capacity_history "
+                "where sampled_at < now() - interval '30 days'"
+            )
         return found
 
     def report_capacity(self) -> None:
@@ -1601,7 +1619,22 @@ class Worker:
                 self.check_alerts()
             except Exception:  # never stops the capacity report
                 logger.exception("alerts not checked")
+            self._maybe_preview()
             stop.wait(60)
+
+    def _maybe_preview(self) -> None:
+        """The cleanup dry run's summary for the dashboard, every ten
+        minutes, while the media folders are usable."""
+        now = self.clock()
+        if self.cleaner is None or now - self._noted.get("preview", -1e18) < 600:
+            return
+        self._noted["preview"] = now
+        if self.storage_problem() is not None:
+            return
+        try:
+            self.cleaner.write_preview()
+        except Exception:
+            logger.exception("cleanup preview not written")
 
     def cycle(self, poll_seconds: float, failures: int) -> tuple[float, int]:
         """One turn of run_forever: how long to wait next, and the failures in

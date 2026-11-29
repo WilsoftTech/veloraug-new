@@ -478,6 +478,92 @@ class Cleaner:
         except CleanupBusy:
             return None
 
+    def write_preview(self) -> int:
+        """The dry run's summary by category, for the admin dashboard, which
+        can't see the media folders. Nothing is changed on disk."""
+        groups: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
+        for entry in self.inventory():
+            group = groups[(entry.category, entry.verdict)]
+            group[0] += 1
+            group[1] += entry.bytes
+        with self.database.anonymous() as conn:
+            conn.execute("delete from public.media_cleanup_preview")
+            for (category, verdict), (count, size) in groups.items():
+                conn.execute(
+                    """
+                    insert into public.media_cleanup_preview
+                      (category, verdict, entries, bytes, sampled_at)
+                    values (%s, %s, %s, %s, now())
+                    on conflict (category) do update set
+                      verdict = excluded.verdict,
+                      entries = public.media_cleanup_preview.entries
+                        + excluded.entries,
+                      bytes = public.media_cleanup_preview.bytes + excluded.bytes
+                    """,
+                    (category, verdict, count, size),
+                )
+        return len(groups)
+
+    def run_requests(self) -> str | None:
+        """Does the oldest cleanup an admin asked for, if any. Refused, and
+        said so, while cleanup is disabled on the server. Answers its
+        outcome, or None when nothing was asked."""
+        with self.database.anonymous() as conn:
+            row = conn.execute(
+                """
+                update public.media_cleanup_requests set status = 'running'
+                where id = (
+                  select id from public.media_cleanup_requests
+                  where status = 'pending' order by id
+                  for update skip locked limit 1
+                )
+                returning id, categories, requested_by
+                """
+            ).fetchone()
+        if row is None:
+            return None
+        request_id, categories, requested_by = row
+
+        def finish(state, detail=None, run_id=None, freed=None):
+            with self.database.anonymous() as conn:
+                conn.execute(
+                    """
+                    update public.media_cleanup_requests
+                    set status = %s, detail = %s, run_id = %s, bytes_freed = %s,
+                        finished_at = now()
+                    where id = %s
+                    """,
+                    (state, detail and detail[:300], run_id, freed, request_id),
+                )
+            return state
+
+        if not self.policy.enabled:
+            return finish(
+                "refused",
+                "Cleanup is disabled on the server "
+                "(VELORAUG_MEDIA_CLEANUP_ENABLED). Nothing was changed.",
+            )
+        operator, self.operator = self.operator, f"admin:{requested_by}"[:100]
+        try:
+            result = self.run(categories, apply=True)
+        except CleanupBusy:
+            with self.database.anonymous() as conn:
+                conn.execute(
+                    "update public.media_cleanup_requests set status = 'pending' "
+                    "where id = %s",
+                    (request_id,),
+                )
+            return "pending"
+        except Exception as error:
+            logger.exception("cleanup request %s failed", request_id)
+            return finish("failed", type(error).__name__)
+        finally:
+            self.operator = operator
+        outcomes = ", ".join(f"{n} {k}" for k, n in sorted(result.outcomes.items()))
+        return finish(
+            "done", outcomes or "nothing to clean", result.run_id, result.bytes_freed
+        )
+
     def _paths(self, entry: Entry) -> tuple[Path, Path, Path]:
         """(root, parent folder, path) of an entry."""
         if entry.folder == "quarantine":

@@ -4109,4 +4109,428 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportEmail => 'Email us';
+
+  @override
+  String get adminStorage => 'Storage';
+
+  @override
+  String get storageIntro =>
+      'The media disk, the conversion queue, alerts and cleanup, from the server\'s own reports. It refreshes every 15 seconds.';
+
+  @override
+  String storageUpdated(String time) {
+    return 'Updated $time';
+  }
+
+  @override
+  String get storageHealth => 'Health';
+
+  @override
+  String get storageWorkerOk => 'Worker reporting';
+
+  @override
+  String get storageWorkerSilent => 'Worker silent';
+
+  @override
+  String storageWorkerSilentFor(int minutes) {
+    return 'The media worker last reported $minutes min ago. Nothing converts or publishes while it\'s silent.';
+  }
+
+  @override
+  String get storageNoReport => 'The media worker hasn\'t reported yet.';
+
+  @override
+  String get storageUploadsOpen => 'Uploads open';
+
+  @override
+  String get storageUploadsPaused => 'Uploads paused';
+
+  @override
+  String storagePausedBecause(String reason) {
+    return 'Paused: $reason';
+  }
+
+  @override
+  String get storagePause => 'Pause uploads';
+
+  @override
+  String get storageResume => 'Resume uploads';
+
+  @override
+  String get storagePauseTitle => 'Pause new uploads?';
+
+  @override
+  String get storagePauseMessage =>
+      'Uploads already started carry on. New ones wait, and try again by themselves, until uploads are resumed. Say why, for other admins.';
+
+  @override
+  String get storagePauseReason => 'Why uploads are paused';
+
+  @override
+  String get storagePaused => 'New uploads paused';
+
+  @override
+  String get storageResumeTitle => 'Resume uploads?';
+
+  @override
+  String get storageResumeMessage =>
+      'New uploads start again, as long as the server has room for them.';
+
+  @override
+  String get storageResumed => 'Uploads resumed';
+
+  @override
+  String get storageDisk => 'Media disk';
+
+  @override
+  String storageUsedOf(String used, String total, String percent) {
+    return '$used of $total used, $percent%';
+  }
+
+  @override
+  String storageFree(String free) {
+    return '$free free';
+  }
+
+  @override
+  String storageOwed(int count, String bytes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uploads in progress still have $bytes to send',
+      one: '1 upload in progress still has $bytes to send',
+      zero: 'No uploads in progress',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String storageStale(int count, String bytes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uploads idle for over a day ($bytes unsent)',
+      one: '1 upload idle for over a day ($bytes unsent)',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get storageTrend => 'Last 7 days';
+
+  @override
+  String storageTrendSummary(String from, String to) {
+    return 'Disk use went from $from% to $to% over the last 7 days';
+  }
+
+  @override
+  String get storageQueue => 'Queue';
+
+  @override
+  String get storageQueueEmpty => 'Nothing is waiting or converting.';
+
+  @override
+  String storageOldestWaiting(String age) {
+    return 'Oldest waiting to convert: $age';
+  }
+
+  @override
+  String storageDeferred(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count waiting to try again',
+      one: '1 waiting to try again',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String storageReady24h(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ready in the last 24 hours',
+      one: '1 ready in the last 24 hours',
+      zero: 'None ready in the last 24 hours',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get storageFailures => 'Why videos wait or failed';
+
+  @override
+  String storageHours(int hours) {
+    return '$hours h';
+  }
+
+  @override
+  String storageMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get storageAlerts => 'Alerts';
+
+  @override
+  String get storageNoAlerts =>
+      'No alerts. Storage and conversions look healthy.';
+
+  @override
+  String get storageCritical => 'Critical';
+
+  @override
+  String get storageWarning => 'Warning';
+
+  @override
+  String storageSince(String time) {
+    return 'Since $time';
+  }
+
+  @override
+  String get storageVideos => 'Videos';
+
+  @override
+  String get storageFilterUnfinished => 'Not finished';
+
+  @override
+  String get storageNoVideos => 'No videos here.';
+
+  @override
+  String storageShowMore(int count) {
+    return 'Show more ($count left)';
+  }
+
+  @override
+  String storageEpisodeTitle(String title, int season, int episode) {
+    return '$title, S$season E$episode';
+  }
+
+  @override
+  String storageQueuePlace(int place) {
+    return 'Number $place in the queue';
+  }
+
+  @override
+  String storageAttempts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count failed attempts',
+      one: '1 failed attempt',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String storageTriesAgain(String time) {
+    return 'Tries again at $time';
+  }
+
+  @override
+  String storageProgress(int percent) {
+    return '$percent% done';
+  }
+
+  @override
+  String get storageRetry => 'Retry';
+
+  @override
+  String get storageRetryTitle => 'Convert this video again?';
+
+  @override
+  String storageRetryMessage(String title) {
+    return '$title goes back in the queue and is converted again from its upload.';
+  }
+
+  @override
+  String get storageRetried => 'Back in the queue';
+
+  @override
+  String get storageDiscard => 'Discard';
+
+  @override
+  String get storageDiscardTitle => 'Discard this video?';
+
+  @override
+  String storageDiscardMessage(String title) {
+    return 'The upload of $title is deleted from the server. Its draft stays, ready for a new upload. This can\'t be undone.';
+  }
+
+  @override
+  String get storageDiscarded =>
+      'Discarded. The server deletes its upload shortly.';
+
+  @override
+  String get storageStateUploading => 'Uploading';
+
+  @override
+  String get storageStateWaiting => 'Waiting';
+
+  @override
+  String get storageStateChecking => 'Checking';
+
+  @override
+  String get storageStateConverting => 'Converting';
+
+  @override
+  String get storageStatePublishing => 'Publishing';
+
+  @override
+  String get storageStateRemoving => 'Removing';
+
+  @override
+  String get storageStateFailed => 'Failed';
+
+  @override
+  String get storageStateReady => 'Ready';
+
+  @override
+  String get storageStateRefused => 'Refused';
+
+  @override
+  String get storageStateRemoved => 'Removed';
+
+  @override
+  String get failureStorage => 'Waiting for disk space';
+
+  @override
+  String get failureOutputLimit => 'The conversion grew too large';
+
+  @override
+  String get failureTimeout => 'Took too long';
+
+  @override
+  String get failureConversion => 'The video couldn\'t be converted';
+
+  @override
+  String get failureConverter => 'The converter wasn\'t answering';
+
+  @override
+  String get failureWorker => 'An error on the server';
+
+  @override
+  String get failureMissing => 'The upload is missing';
+
+  @override
+  String get failurePublish => 'Publishing to storage failed';
+
+  @override
+  String get failureRemove => 'Removing it failed';
+
+  @override
+  String get storageCleanup => 'Cleanup';
+
+  @override
+  String storageCleanupIntro(String time) {
+    return 'What the server could delete, from its check at $time. Only what the database says is safe can be chosen here. The rest is for the server\'s runbook.';
+  }
+
+  @override
+  String get storageCleanupNoPreview =>
+      'The server hasn\'t checked its files yet.';
+
+  @override
+  String storageEntries(int count, String bytes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items, $bytes',
+      one: '1 item, $bytes',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get storageNeedsReview => 'for review on the server';
+
+  @override
+  String get storageKept => 'kept';
+
+  @override
+  String get storageCleanupAction => 'Delete selected';
+
+  @override
+  String get storageCleanupTitle => 'Delete these files from the server?';
+
+  @override
+  String storageCleanupMessage(String bytes) {
+    return 'About $bytes is deleted by the media worker, after it checks each file again. It runs only if cleanup is enabled on the server. This can\'t be undone.';
+  }
+
+  @override
+  String get storageCleanupRequested =>
+      'Cleanup asked for. The server does it within a minute.';
+
+  @override
+  String get storageCleanupWaiting => 'A cleanup is waiting or running.';
+
+  @override
+  String get storageRecentCleanups => 'Recent cleanups';
+
+  @override
+  String storageFreed(String bytes) {
+    return '$bytes freed';
+  }
+
+  @override
+  String get requestPending => 'Waiting';
+
+  @override
+  String get requestRunning => 'Running';
+
+  @override
+  String get requestDone => 'Done';
+
+  @override
+  String get requestRefused => 'Refused';
+
+  @override
+  String get requestFailed => 'Failed';
+
+  @override
+  String get cleanupPublished => 'Copies of published videos';
+
+  @override
+  String get cleanupRemoved => 'Copies of deleted videos';
+
+  @override
+  String get cleanupRefused => 'Refused uploads';
+
+  @override
+  String get cleanupWorkspace => 'Leftover conversion work';
+
+  @override
+  String get cleanupExpired => 'Uploads past their resume window';
+
+  @override
+  String get cleanupQuarantineExpired => 'Quarantined over 72 hours';
+
+  @override
+  String get cleanupOrphan => 'Files with no record';
+
+  @override
+  String get cleanupUnknown => 'Unknown files';
+
+  @override
+  String get cleanupAbandoned => 'Uploads idle for over a day';
+
+  @override
+  String get cleanupFailedKept => 'Failed videos kept over a week';
+
+  @override
+  String get cleanupQuarantined => 'In quarantine';
+
+  @override
+  String get cleanupActive => 'Uploads in progress';
+
+  @override
+  String get cleanupFailedSource => 'Failed videos\' uploads';
+
+  @override
+  String get cleanupInUse => 'In use';
+
+  @override
+  String get cleanupLink => 'Links (never touched)';
 }

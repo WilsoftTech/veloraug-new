@@ -26,9 +26,11 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 > - a `media-watchdog` container emails if the worker goes silent;
 > - the same rules are added to the Loki rule file.
 >
+> **Milestone 6** is on branch `feat/media-lifecycle-m6`, stacked on Milestone 5, and not deployed. It does Phase 7 and fixes A09-1. It adds an Admin → Storage tab, backed by `/api/v1/admin/media/*` (migration 0026), that shows the disk, a 7-day trend, the queue, alerts, the videos and the cleanup dry run. Admins can pause and resume uploads, retry and discard videos, and request a cleanup of eligible categories, which the worker carries out only when enabled. See runbook §8.
+>
 > Still open:
 > - Phase 1 item 6 (safer deploys).
-> - Phases 2, 7 and 8.
+> - Phases 2 and 8, plus the FFmpeg benchmarks, capacity and cost model, and rollout docs.
 
 The phases are ordered by what they do:
 

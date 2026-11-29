@@ -3106,5 +3106,320 @@
   "supportGroup": "Help and support",
   "supportWhatsapp": "Chat on WhatsApp",
   "supportCall": "Call us",
-  "supportEmail": "Email us"
+  "supportEmail": "Email us",
+  "adminStorage": "Storage",
+  "storageIntro": "The media disk, the conversion queue, alerts and cleanup, from the server's own reports. It refreshes every 15 seconds.",
+  "storageUpdated": "Updated {time}",
+  "@storageUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "storageHealth": "Health",
+  "storageWorkerOk": "Worker reporting",
+  "storageWorkerSilent": "Worker silent",
+  "storageWorkerSilentFor": "The media worker last reported {minutes} min ago. Nothing converts or publishes while it's silent.",
+  "@storageWorkerSilentFor": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "storageNoReport": "The media worker hasn't reported yet.",
+  "storageUploadsOpen": "Uploads open",
+  "storageUploadsPaused": "Uploads paused",
+  "storagePausedBecause": "Paused: {reason}",
+  "@storagePausedBecause": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "storagePause": "Pause uploads",
+  "storageResume": "Resume uploads",
+  "storagePauseTitle": "Pause new uploads?",
+  "storagePauseMessage": "Uploads already started carry on. New ones wait, and try again by themselves, until uploads are resumed. Say why, for other admins.",
+  "storagePauseReason": "Why uploads are paused",
+  "storagePaused": "New uploads paused",
+  "storageResumeTitle": "Resume uploads?",
+  "storageResumeMessage": "New uploads start again, as long as the server has room for them.",
+  "storageResumed": "Uploads resumed",
+  "storageDisk": "Media disk",
+  "storageUsedOf": "{used} of {total} used, {percent}%",
+  "@storageUsedOf": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "storageFree": "{free} free",
+  "@storageFree": {
+    "placeholders": {
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "storageOwed": "{count, plural, =0{No uploads in progress} =1{1 upload in progress still has {bytes} to send} other{{count} uploads in progress still have {bytes} to send}}",
+  "@storageOwed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "storageStale": "{count, plural, =1{1 upload idle for over a day ({bytes} unsent)} other{{count} uploads idle for over a day ({bytes} unsent)}}",
+  "@storageStale": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "storageTrend": "Last 7 days",
+  "storageTrendSummary": "Disk use went from {from}% to {to}% over the last 7 days",
+  "@storageTrendSummary": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "storageQueue": "Queue",
+  "storageQueueEmpty": "Nothing is waiting or converting.",
+  "storageOldestWaiting": "Oldest waiting to convert: {age}",
+  "@storageOldestWaiting": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDeferred": "{count, plural, =1{1 waiting to try again} other{{count} waiting to try again}}",
+  "@storageDeferred": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageReady24h": "{count, plural, =0{None ready in the last 24 hours} =1{1 ready in the last 24 hours} other{{count} ready in the last 24 hours}}",
+  "@storageReady24h": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageFailures": "Why videos wait or failed",
+  "storageHours": "{hours} h",
+  "@storageHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "storageMinutes": "{minutes} min",
+  "@storageMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "storageAlerts": "Alerts",
+  "storageNoAlerts": "No alerts. Storage and conversions look healthy.",
+  "storageCritical": "Critical",
+  "storageWarning": "Warning",
+  "storageSince": "Since {time}",
+  "@storageSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "storageVideos": "Videos",
+  "storageFilterUnfinished": "Not finished",
+  "storageNoVideos": "No videos here.",
+  "storageShowMore": "Show more ({count} left)",
+  "@storageShowMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageEpisodeTitle": "{title}, S{season} E{episode}",
+  "@storageEpisodeTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "season": {
+        "type": "int"
+      },
+      "episode": {
+        "type": "int"
+      }
+    }
+  },
+  "storageQueuePlace": "Number {place} in the queue",
+  "@storageQueuePlace": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      }
+    }
+  },
+  "storageAttempts": "{count, plural, =1{1 failed attempt} other{{count} failed attempts}}",
+  "@storageAttempts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "storageTriesAgain": "Tries again at {time}",
+  "@storageTriesAgain": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "storageProgress": "{percent}% done",
+  "@storageProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "storageRetry": "Retry",
+  "storageRetryTitle": "Convert this video again?",
+  "storageRetryMessage": "{title} goes back in the queue and is converted again from its upload.",
+  "@storageRetryMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRetried": "Back in the queue",
+  "storageDiscard": "Discard",
+  "storageDiscardTitle": "Discard this video?",
+  "storageDiscardMessage": "The upload of {title} is deleted from the server. Its draft stays, ready for a new upload. This can't be undone.",
+  "@storageDiscardMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "storageDiscarded": "Discarded. The server deletes its upload shortly.",
+  "storageStateUploading": "Uploading",
+  "storageStateWaiting": "Waiting",
+  "storageStateChecking": "Checking",
+  "storageStateConverting": "Converting",
+  "storageStatePublishing": "Publishing",
+  "storageStateRemoving": "Removing",
+  "storageStateFailed": "Failed",
+  "storageStateReady": "Ready",
+  "storageStateRefused": "Refused",
+  "storageStateRemoved": "Removed",
+  "failureStorage": "Waiting for disk space",
+  "failureOutputLimit": "The conversion grew too large",
+  "failureTimeout": "Took too long",
+  "failureConversion": "The video couldn't be converted",
+  "failureConverter": "The converter wasn't answering",
+  "failureWorker": "An error on the server",
+  "failureMissing": "The upload is missing",
+  "failurePublish": "Publishing to storage failed",
+  "failureRemove": "Removing it failed",
+  "storageCleanup": "Cleanup",
+  "storageCleanupIntro": "What the server could delete, from its check at {time}. Only what the database says is safe can be chosen here. The rest is for the server's runbook.",
+  "@storageCleanupIntro": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "storageCleanupNoPreview": "The server hasn't checked its files yet.",
+  "storageEntries": "{count, plural, =1{1 item, {bytes}} other{{count} items, {bytes}}}",
+  "@storageEntries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "storageNeedsReview": "for review on the server",
+  "storageKept": "kept",
+  "storageCleanupAction": "Delete selected",
+  "storageCleanupTitle": "Delete these files from the server?",
+  "storageCleanupMessage": "About {bytes} is deleted by the media worker, after it checks each file again. It runs only if cleanup is enabled on the server. This can't be undone.",
+  "@storageCleanupMessage": {
+    "placeholders": {
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "storageCleanupRequested": "Cleanup asked for. The server does it within a minute.",
+  "storageCleanupWaiting": "A cleanup is waiting or running.",
+  "storageRecentCleanups": "Recent cleanups",
+  "storageFreed": "{bytes} freed",
+  "@storageFreed": {
+    "placeholders": {
+      "bytes": {
+        "type": "String"
+      }
+    }
+  },
+  "requestPending": "Waiting",
+  "requestRunning": "Running",
+  "requestDone": "Done",
+  "requestRefused": "Refused",
+  "requestFailed": "Failed",
+  "cleanupPublished": "Copies of published videos",
+  "cleanupRemoved": "Copies of deleted videos",
+  "cleanupRefused": "Refused uploads",
+  "cleanupWorkspace": "Leftover conversion work",
+  "cleanupExpired": "Uploads past their resume window",
+  "cleanupQuarantineExpired": "Quarantined over 72 hours",
+  "cleanupOrphan": "Files with no record",
+  "cleanupUnknown": "Unknown files",
+  "cleanupAbandoned": "Uploads idle for over a day",
+  "cleanupFailedKept": "Failed videos kept over a week",
+  "cleanupQuarantined": "In quarantine",
+  "cleanupActive": "Uploads in progress",
+  "cleanupFailedSource": "Failed videos' uploads",
+  "cleanupInUse": "In use",
+  "cleanupLink": "Links (never touched)"
 }
