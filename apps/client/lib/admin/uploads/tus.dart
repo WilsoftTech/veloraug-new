@@ -107,6 +107,17 @@ class TusRetry extends TusException {
   final int status;
 }
 
+/// The server can't take a new upload yet: its storage is nearly full,
+/// uploads are paused, or it can't check its storage (507 or 503 when
+/// starting one). The key isn't used, so the same upload tries again later.
+/// [message] is the server's own sentence, for the admin.
+class TusServerWaiting extends TusException {
+  const TusServerWaiting(this.status, this.message);
+
+  final int status;
+  final String message;
+}
+
 /// The upload key was refused: used, expired, revoked or mistyped.
 class TusKeyRefused extends TusException {
   const TusKeyRefused();
@@ -171,8 +182,15 @@ class TusClient {
     throw switch (reply.status) {
       403 => const TusKeyRefused(),
       413 => const TusTooLarge(),
+      503 || 507 => TusServerWaiting(reply.status, _sentence(reply.body)),
       _ => TusRetry(reply.status),
     };
+  }
+
+  /// The first line of a refusal's text, plain and short.
+  static String _sentence(String body) {
+    final line = body.trim().split('\n').first.trim();
+    return line.length > 300 ? '${line.substring(0, 300)}…' : line;
   }
 
   /// How many bytes the server has.

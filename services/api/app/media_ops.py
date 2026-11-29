@@ -2,6 +2,7 @@
 
     python -m app.media_ops report [--json]
     python -m app.media_ops requeue-failed (--code CODE | --reason TEXT) [--apply]
+    python -m app.media_ops admission (status | pause --reason TEXT | resume)
 
 `report` is read-only. It lists every entry in the upload and output folders
 with its original's state, and says which would be eligible for cleanup and
@@ -15,7 +16,11 @@ them. It is how originals failed by the disk-full incident of November 2026
 ("Media conversion exceeded its output limit.") are converted again, without
 a re-upload. It changes states only, never files.
 
-Both use VELORAUG_MEDIA_* settings, as the worker does, and print IDs, states
+`admission` shows or changes the manual pause on new uploads (see
+app/media_admission.py). Uploads already in progress carry on. The pause is
+also shown with the worker's last capacity snapshot.
+
+All use VELORAUG_MEDIA_* settings, as the worker does, and print IDs, states
 and sizes only: never paths outside the media folders, URLs or credentials.
 """
 
@@ -29,6 +34,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from app import media_admission
 from app.db import Database
 from app.media_worker import Worker, WorkerSettings
 
@@ -227,6 +233,37 @@ def requeue(database: Database, ids: list[uuid.UUID]) -> int:
         ).rowcount
 
 
+def admission_command(database: Database, args) -> int:
+    with database.anonymous() as conn:
+        if args.action != "status":
+            media_admission.set_paused(
+                conn, args.action == "pause", args.reason, args.by
+            )
+        paused, reason, changed_at, changed_by = media_admission.status(conn)
+        snapshot = conn.execute(
+            """
+            select sampled_at, free_bytes, total_bytes, active_uploads,
+                   active_owed_bytes, stale_uploads, stale_owed_bytes
+            from public.media_capacity where id = 1
+            """
+        ).fetchone()
+    print(
+        f"new uploads: {'PAUSED' if paused else 'open'}"
+        f" (changed {changed_at:%Y-%m-%d %H:%M} by {changed_by or '-'})"
+        + (f": {reason}" if reason else "")
+    )
+    if snapshot is None:
+        print("capacity: no snapshot from the worker yet")
+    else:
+        at, free, total, active, owed, stale, stale_owed = snapshot
+        print(
+            f"capacity at {at:%Y-%m-%d %H:%M:%S}: {gb(free)} free of {gb(total)}; "
+            f"{active} active upload(s) owe {gb(owed)}; "
+            f"{stale} stale upload(s) would owe {gb(stale_owed)}"
+        )
+    return 0
+
+
 def gb(value: int) -> str:
     return f"{value / 1e9:.2f} GB"
 
@@ -242,7 +279,13 @@ def main(argv: list[str] | None = None) -> int:
     which.add_argument("--code")
     which.add_argument("--reason")
     again.add_argument("--apply", action="store_true")
+    gate = commands.add_parser("admission", help="pause or resume new uploads")
+    gate.add_argument("action", choices=["status", "pause", "resume"])
+    gate.add_argument("--reason", default=None)
+    gate.add_argument("--by", default=os.environ.get("USER", "operator"))
     args = parser.parse_args(argv)
+    if args.command == "admission" and args.action == "pause" and not args.reason:
+        parser.error("pause needs --reason, which admins will see")
 
     settings = WorkerSettings()
     database = Database(settings.database_url.get_secret_value(), max_size=1)
@@ -258,6 +301,8 @@ def main(argv: list[str] | None = None) -> int:
         if problem is not None:
             print(f"media folders not usable: {problem}. Nothing was read or changed.")
             return 2
+        if args.command == "admission":
+            return admission_command(database, args)
         if args.command == "report":
             entries = inventory(database, settings.upload_dir, settings.output_dir)
             totals = summary(entries)

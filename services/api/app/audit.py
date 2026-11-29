@@ -121,6 +121,12 @@ SAFE_REASONS = frozenset(
         "root_symlink",
         "marker_missing",
         "volume_mismatch",
+        # Why an upload wasn't admitted: app/media_admission.py.
+        "admission_paused",
+        "capacity_stale",
+        "storage_full",
+        "storage_restricted",
+        "too_many_uploads",
     }
 )
 

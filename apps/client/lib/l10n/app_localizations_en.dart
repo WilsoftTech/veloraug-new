@@ -1273,6 +1273,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String uploadServerWaiting(String reason, int minutes) {
+    return '$reason Trying again in $minutes min.';
+  }
+
+  @override
+  String uploadServerWaitingNoReason(int minutes) {
+    return 'The server can\'t take this upload yet. Trying again in $minutes min.';
+  }
+
+  @override
   String uploadWaitingNetwork(int percent) {
     return 'Stopped at $percent%. Carries on when the network is back.';
   }

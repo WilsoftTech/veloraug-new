@@ -53,6 +53,10 @@ class FakeTusServer implements TusTransport {
   /// While set, PATCHes wait for it, or for their cancel.
   Completer<void>? hold;
 
+  /// While set, starting an upload gets this answer, and the key isn't used,
+  /// as when the server's storage is nearly full.
+  TusReply? refuseCreate;
+
   int _uploads = 0;
 
   String _id(Uri url) => url.pathSegments.lastWhere((s) => s.isNotEmpty);
@@ -78,6 +82,8 @@ class FakeTusServer implements TusTransport {
     if (headers['Tus-Resumable'] != tusVersion) return const TusReply(412);
     switch (method) {
       case 'POST':
+        final refusal = refuseCreate;
+        if (refusal != null) return refusal;
         final key = headers['Upload-Key'];
         if (key == null || !keys.remove(key)) return const TusReply(403);
         final id = 'up${++_uploads}';
