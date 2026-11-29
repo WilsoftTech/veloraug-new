@@ -1,6 +1,14 @@
 # VeloraUG media storage remediation plan
 
-This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The finding IDs (A01-1 and so on) refer to that audit. **Nothing here has been implemented.** Each phase is one PR, and each waits for the owner's approval before it starts, the same way as earlier work.
+This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The finding IDs (A01-1 and so on) refer to that audit. Each phase is one PR, and each waits for the owner's approval before it starts, the same way as earlier work.
+
+> **Status, 29 November 2026.** Phase 0 below was written for the boot-disk layout of 28 November. Since then, media has moved to the 500 GB volume at `/mnt` (audit §14), so its disk figures are out of date. Its state-guarded steps still apply, with the IDs re-checked first.
+>
+> **Milestone 1** is implemented on branch `feat/media-lifecycle`. It is not deployed. It covers Phase 1 items 1, 2 and 5 and Phase 5 item 1 (leases and attempts), and fixes the new findings A10-1, A10-2, A10-3, A10-5 and A10-6. It also adds the read-only cleanup dry run, `app.media_ops report`, and the requeue tool. See [MEDIA_LIFECYCLE.md](../architecture/MEDIA_LIFECYCLE.md).
+>
+> Still open:
+> - Phase 1 items 3 (content checksums and listing verification) and 6.
+> - Phases 2, 3, 4, 6, 7 and 8.
 
 The phases are ordered by what they do:
 
