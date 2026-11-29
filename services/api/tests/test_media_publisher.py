@@ -24,7 +24,7 @@ from app.media_publisher import (
     R2Store,
     read_master,
 )
-from app.media_worker import ATTEMPTS, RETRY_SECONDS, Worker
+from app.media_worker import RETRY_SECONDS, Policy, Worker
 from scripts.create_app_role import scram_verifier
 from scripts.upload_keys import UploadKeyError, list_uploads, request_removal
 from tests.db_support import needs_database, new_item, url_for
@@ -326,31 +326,57 @@ def test_a_size_that_doesnt_match_stops_it_before_ready(
 def test_failures_wait_longer_each_time_then_give_up(
     owner_url, media_database, folders, movie, quiet_queue
 ):
+    # Since 0022 the wait is kept in the database, so it survives a restart:
+    # time passing is shown by moving next_attempt_at into the past.
     uploads, output = folders
     original_id = waiting_original(owner_url, movie)
     converted(output, uploads, original_id)
-    now = [1000.0]
     bucket = FakeBucket(fail_uploads=99)
-    worker = Worker(
-        media_database,
-        uploads,
-        output,
-        clock=lambda: now[0],
-        publisher=Publisher(media_database, bucket, uploads, output),
-    )
+    policy = Policy(publish_attempts=3)
 
-    assert worker.run_once() is True
-    assert worker.run_once() is False  # waiting to retry
-    now[0] += RETRY_SECONDS
-    assert worker.run_once() is True
-    now[0] += RETRY_SECONDS * 2
-    assert worker.run_once() is True
+    def worker():
+        # A new worker each time: nothing is remembered in memory.
+        return Worker(
+            media_database,
+            uploads,
+            output,
+            publisher=Publisher(media_database, bucket, uploads, output),
+            policy=policy,
+        )
+
+    def waits():
+        with psycopg.connect(owner_url) as conn:
+            return conn.execute(
+                """
+                select attempts, failure_code,
+                       extract(epoch from next_attempt_at - now())
+                from public.media_originals where id = %s
+                """,
+                (original_id,),
+            ).fetchone()
+
+    def time_passes():
+        with psycopg.connect(owner_url) as conn:
+            conn.execute(
+                "update public.media_originals "
+                "set next_attempt_at = now() - interval '1 second' where id = %s",
+                (original_id,),
+            )
+
+    assert worker().run_once() is True
+    attempts, code, first_wait = waits()
+    assert (attempts, code) == (1, "publish_failed")
+    assert RETRY_SECONDS * 0.8 - 2 <= float(first_wait) <= RETRY_SECONDS * 1.2
+    assert worker().run_once() is False  # waiting to retry
+    time_passes()
+    assert worker().run_once() is True
+    assert float(waits()[2]) >= RETRY_SECONDS * 2 * 0.8 - 2  # longer each time
+    time_passes()
+    assert worker().run_once() is True
 
     state, reason = state_of(owner_url, original_id)
     assert state == "failed"
-    assert reason == (
-        f"Publishing to R2 failed {ATTEMPTS} times: ConnectionError: R2 hung up"
-    )
+    assert reason == "Publishing to R2 failed 3 times: ConnectionError: R2 hung up"
     assert (uploads / str(original_id)).exists()
 
 

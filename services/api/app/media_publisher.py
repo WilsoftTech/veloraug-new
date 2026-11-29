@@ -19,6 +19,7 @@ Paths in R2 use VeloraUG's IDs only:
     originals/<original id>   (published before 19 November 2026 only)
 """
 
+import errno
 import logging
 import re
 import shutil
@@ -48,6 +49,33 @@ IMMUTABLE = "max-age=31536000, immutable"
 
 class PublishError(Exception):
     """Publishing can't finish. The message is shown to the owner."""
+
+
+def remove_tree(path: Path, *, strict: bool = False) -> bool:
+    """Deletes one original's output folder. True when it is gone.
+
+    Never follows or deletes through a symbolic link: a link where the folder
+    should be is left, and logged. Every file that can't be deleted is logged,
+    instead of being ignored silently as before. With `strict`, a failure
+    raises, so the caller's state change doesn't happen."""
+    if path.is_symlink():
+        logger.error("not deleting %s: it is a symbolic link", path.name)
+        if strict:
+            raise OSError(errno.ELOOP, "refusing to delete a symbolic link")
+        return False
+    if not path.exists():
+        return True
+    problems: list[str] = []
+
+    def note(function, failed, error):
+        problems.append(type(error).__name__)
+        logger.warning("could not delete %s: %s", Path(failed).name, error)
+
+    shutil.rmtree(path, onexc=note)
+    gone = not path.exists()
+    if strict and not gone:
+        raise OSError(errno.EBUSY, f"{len(problems)} file(s) couldn't be deleted")
+    return gone
 
 
 class Store(Protocol):
@@ -375,9 +403,23 @@ class Publisher:
         for (old,) in replaced:
             logger.info("original %s replaced by %s", old, original_id)
 
-        shutil.rmtree(out, ignore_errors=True)
-        source.unlink(missing_ok=True)
-        source.with_name(source.name + ".info").unlink(missing_ok=True)
+        # Only after the commit above: every file is in R2 and the original
+        # is ready. A crash here leaves local files whose original is ready,
+        # with local_cleaned_at unset, which the storage report lists.
+        cleaned = remove_tree(out)
+        try:
+            source.unlink(missing_ok=True)
+            source.with_name(source.name + ".info").unlink(missing_ok=True)
+        except OSError as error:
+            cleaned = False
+            logger.warning("original %s: source not deleted: %s", original_id, error)
+        if cleaned:
+            with self.database.anonymous() as conn:
+                conn.execute(
+                    "update public.media_originals set local_cleaned_at = now() "
+                    "where id = %s",
+                    (original_id,),
+                )
         logger.info(
             "original %s published: %s objects, %s",
             original_id,
@@ -394,7 +436,7 @@ class Publisher:
         # This computer's copies go before it is marked removed: if one can't
         # be deleted, it stays 'removing' and the whole removal is tried
         # again, rather than its row being purged with the file left behind.
-        shutil.rmtree(self.output_dir / str(original_id), ignore_errors=True)
+        remove_tree(self.output_dir / str(original_id), strict=True)
         source = self.upload_dir / str(original_id)
         source.unlink(missing_ok=True)
         source.with_name(source.name + ".info").unlink(missing_ok=True)
