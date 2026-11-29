@@ -18,7 +18,7 @@ The PRs are stacked, so merge them in this order. When one is merged and its bra
 | E | none | Cleanup dry run, reviewed by category | none | no |
 | F | none | Approved cleanup, one category at a time | none | **yes** |
 | M | #36 Milestone 5, #37 Milestone 6 | Email alerts, watchdog, Admin → Storage | 0025, 0026 | no |
-| G, H | not built | Originals kept in R2, and moving the existing backlog | none | n/a |
+| G, H | not planned | Originals deleted once published (owner, 29 Nov 2026); queued originals in R2 not planned | none | n/a |
 | I | none | Routine automation: enforce admission, volume marker, automatic cleanup | none | settings only |
 
 The brief put monitoring first, as Stage A. Here monitoring is Stage M, after D, because the alerts and dashboard read tables that 0022–0024 create. Stage A covers the read-only part that can happen now. Stage M can follow D straight away. It doesn't wait for E or F.
@@ -348,11 +348,11 @@ Then open **Admin → Storage** in the web app. It should match `df -h /mnt` and
 - The dashboard numbers match the server.
 - A non-admin account gets "This account isn't an admin."
 
-## Stages G and H: originals kept in R2 (not built)
+## Stages G and H: originals in R2 (not planned)
 
-Brief Phase 3 isn't implemented. It needs an owner decision first: delete originals once published, or keep them in R2 (Standard or Infrequent Access) for how long. The cost is in [CAPACITY_AND_COST_PLANNING.md](CAPACITY_AND_COST_PLANNING.md).
+**Decided by the owner, 29 November 2026: originals are deleted once their film is published.** That is what the worker already does (`Publisher.publish`), so nothing changes and nothing is built for long-term originals in R2. A film converted again needs a new upload, from the owner's own copy.
 
-Once built, G enables R2 for new uploads only. H moves the existing local backlog through a separately approved procedure, and nothing moves automatically.
+Brief Phase 3 could still hold *queued* originals in R2 only until they are published, then delete them, which is still within this decision. It would end the local queue limit and the single copy on the media volume. It isn't planned. It would be a separate request: build, then G for new uploads, then H, a separately approved move of the existing backlog.
 
 ## Stage I: routine automation (settings only)
 

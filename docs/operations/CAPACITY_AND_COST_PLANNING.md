@@ -89,7 +89,9 @@ One worker gives about 24 films a day [assumed]. A second conversion on this 4-c
 
 Not a limit. A conversion uses about 0.5 GiB of the host's 24 GiB [measured].
 
-## 5. Originals: delete once published, or keep in R2?
+## 5. Originals: deleted once published (decided)
+
+**Decided by the owner, 29 November 2026: originals are deleted once published**, as the worker already does. So the "originals if also kept in R2" column of section 3 doesn't apply, and costs nothing. The options weighed are kept below for the record.
 
 Today an original is deleted once its film is published. The owner keeps their own copy, which nobody has verified (audit A02-5). Keeping originals in R2 would allow a film to be converted again without a new upload. It is also what Phase 3 needs, to move the queue off the server's disk.
 
@@ -100,13 +102,15 @@ Today an original is deleted once its film is published. The owner keeps their o
 | Keep in R2 Infrequent Access | ≈$13.5 a month, plus $0.01 per GB read back | The same, cheaper while unread | 30-day minimum charge |
 | Keep for N days, then delete | ≈$0.02 a month for each film kept | Covers the period when problems show up | |
 
-This is the decision that unlocks Stages G and H of [the rollout](PRODUCTION_ROLLOUT.md).
+With originals deleted once published, Stages G and H of [the rollout](PRODUCTION_ROLLOUT.md) aren't planned. Two consequences follow:
+- Converting a film again, such as for a new quality, needs a new upload from the owner's copy.
+- Queued uploads still exist only on the media volume until published (section 7).
 
 ## 6. When to upgrade
 
 | Resource | Change when | First choice | Cost |
 | --- | --- | --- | --- |
-| **Media disk** | The dashboard trend stays above 70% between bulk uploads, or admission refuses uploads for days | Keep originals in R2 (section 5) instead of growing the volume: R2 is about a third of block storage's price per GB | about $0.015 per GB-month, against about $0.0425 |
+| **Media disk** | The dashboard trend stays above 70% between bulk uploads, or admission refuses uploads for days | Hold only *queued* originals in R2 until published, still deleting them then (Phase 3, not planned), instead of growing the volume: R2 is about a third of block storage's price per GB | about $0.015 per GB-month, against about $0.0425. For example, about $10 a month for a 500-film queue |
 | **CPU, conversion** | The oldest waiting film is over 48 h for a week, or arrivals stay above about 24 films a day | First run the Phase 7 benchmarks: a faster preset (`superfast`) may gain 20–30%, with an approved quality check. Then a second worker machine | A paid OCI A1 machine of 4 OCPU / 24 GB is roughly $55 a month [assumed]. Smaller ones cost less |
 | **RAM** | Not foreseen | | |
 | **R2** | No limit to plan for. Consider Infrequent Access only for originals, if kept | | Section 3 |

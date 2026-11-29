@@ -313,7 +313,7 @@ Keep bulk uploads paused until free space is at least 60 GB **and** Phase 3 is d
    `pre-create` and `post-finish` hooks are unchanged, and the upload ID still equals the original ID.
 3. The worker claims an original, then downloads its source to `/srv/work/<id>/source`, a per-job workspace, with `download_file` multipart and a size check. The converter still only reads local files (`-protocol_whitelist file`), so the sandbox doesn't change.
 4. After publishing, delete `sources/<id>` and the local workspace.
-   - **Owner decision:** delete sources at once, or keep them in Infrequent Access for N days so a film can be converted again without a re-upload. Keeping them costs about $0.01 per GB-month, about $13.5 a month per 1,000 films. Unverified.
+   - **Owner decision, 29 November 2026: delete sources at once when published.** They aren't kept in Infrequent Access.
 5. `Publisher.publish` no longer needs the source (`media_publisher.py:292`). Change it to check the R2 source object instead.
 6. Migrate in two steps:
    - Run both stores while the local queue drains. The worker reads the source from local disk if it's there, otherwise from R2.
@@ -651,7 +651,7 @@ Data refreshes every 15 s while the tab is visible.
 
 1. Approve Phase 0.3, 0.4 and 0.5. Confirm that the 7 `removing` drafts were deleted on purpose, and that the 4 idle uploads can go.
 2. Who pauses the admin upload queues, and when bulk uploads may resume.
-3. Phase 2: sources in R2, and whether to keep them after publishing (and for how long) or delete them.
+3. ~~Phase 2: whether to keep sources after publishing.~~ Decided 29 Nov 2026: deleted once published. Holding queued sources in R2 until then isn't planned.
 4. Default maximum upload size (suggested 8 GB) and idle expiry (suggested 14 days).
 5. Alert channel: email, Telegram or webhook.
 6. Whether to budget for a second worker host after Phase 8.
