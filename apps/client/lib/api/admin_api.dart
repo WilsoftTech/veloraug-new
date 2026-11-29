@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/oauth_client.dart';
 import '../l10n/app_localizations.dart';
+import 'admin_media.dart';
 import 'catalogue_api.dart' show EditionKind;
 import 'safe_urls.dart';
 
@@ -1070,6 +1071,194 @@ class AdminApi {
     await _send('DELETE', '/items/${_id(itemId)}');
   }
 
+  // --- Storage & media ------------------------------------------------------
+
+  Future<MediaStorage> mediaStorage() async => _mediaStorage(
+    _need<Map<String, Object?>>(await _send('GET', '/media/storage')),
+  );
+
+  /// Originals, newest change first. Without [states], the unfinished ones.
+  Future<MediaJobPage> mediaJobs({
+    List<String> states = const [],
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        if (states.isNotEmpty) 'state': states,
+        'offset': '$offset',
+        'limit': '$limit',
+      },
+    ).query;
+    final json = _need<Map<String, Object?>>(
+      await _send('GET', '/media/jobs?$query'),
+    );
+    return MediaJobPage([
+      for (final row in _rows(json['jobs'])) _mediaJob(row),
+    ], _need<int>(json['total']));
+  }
+
+  /// Pauses or resumes new uploads. A pause needs a [reason] admins see.
+  Future<UploadAdmission> setUploadsPaused(
+    bool paused, {
+    String? reason,
+  }) async => _admission(
+    _need<Map<String, Object?>>(
+      await _send('POST', '/media/admission', {
+        'paused': paused,
+        'reason': ?reason,
+      }),
+    ),
+  );
+
+  Future<void> retryOriginal(String id) async {
+    await _send('POST', '/media/originals/${_id(id)}/retry');
+  }
+
+  Future<void> discardOriginal(String id) async {
+    await _send('POST', '/media/originals/${_id(id)}/discard');
+  }
+
+  /// Asks the server to clean these eligible categories. Done by the media
+  /// worker, and only if cleanup is enabled there.
+  Future<CleanupRequestInfo> requestCleanup(List<String> categories) async =>
+      _cleanupRequest(
+        _need<Map<String, Object?>>(
+          await _send('POST', '/media/cleanup', {'categories': categories}),
+        ),
+      );
+
+  UploadAdmission _admission(Map<String, Object?> json) => UploadAdmission(
+    paused: json['paused'] == true,
+    reason: _maybe<String>(json['reason']),
+    changedAt: json['changed_at'] == null ? null : _time(json['changed_at']),
+    changedBy: _maybe<String>(json['changed_by']),
+  );
+
+  CleanupRequestInfo _cleanupRequest(Map<String, Object?> json) =>
+      CleanupRequestInfo(
+        id: _need<int>(json['id']),
+        requestedAt: _time(json['requested_at']),
+        categories: [
+          for (final c in _need<List<Object?>>(json['categories']))
+            _need<String>(c),
+        ],
+        status: _need<String>(json['status']),
+        detail: _maybe<String>(json['detail']),
+        bytesFreed: _maybe<int>(json['bytes_freed']),
+        finishedAt: json['finished_at'] == null
+            ? null
+            : _time(json['finished_at']),
+      );
+
+  MediaStorage _mediaStorage(Map<String, Object?> json) {
+    final cap = _maybe<Map<String, Object?>>(json['capacity']);
+    return MediaStorage(
+      capacity: cap == null
+          ? null
+          : MediaCapacity(
+              freeBytes: _need<int>(cap['free_bytes']),
+              totalBytes: _need<int>(cap['total_bytes']),
+              usedPct: _need<num>(cap['used_pct']).toDouble(),
+              ageSeconds: _need<int>(cap['age_seconds']),
+              activeUploads: _need<int>(cap['active_uploads']),
+              activeOwedBytes: _need<int>(cap['active_owed_bytes']),
+              staleUploads: _need<int>(cap['stale_uploads']),
+              staleOwedBytes: _need<int>(cap['stale_owed_bytes']),
+            ),
+      workerOk: json['worker_ok'] == true,
+      trend: [
+        for (final row in _rows(json['trend']))
+          MediaTrendPoint(
+            _time(row['at']),
+            _need<num>(row['used_pct']).toDouble(),
+          ),
+      ],
+      admission: _admission(_need<Map<String, Object?>>(json['admission'])),
+      queue: [
+        for (final row in _rows(json['queue']))
+          MediaStateCount(
+            _need<String>(row['state']),
+            _need<int>(row['count']),
+            _need<int>(row['bytes']),
+          ),
+      ],
+      failures: [
+        for (final row in _rows(json['failures']))
+          MediaFailureCount(
+            _need<String>(row['state']),
+            _need<String>(row['code']),
+            _need<int>(row['count']),
+          ),
+      ],
+      oldestWaitingSeconds: _maybe<int>(json['oldest_waiting_seconds']),
+      deferred: _maybe<int>(json['deferred']) ?? 0,
+      readyLast24h: _maybe<int>(json['ready_last_24h']) ?? 0,
+      alerts: [
+        for (final row in _rows(json['alerts']))
+          MediaAlertInfo(
+            key: _need<String>(row['key']),
+            severity: _need<String>(row['severity']),
+            summary: _need<String>(row['summary']),
+            since: _time(row['since']),
+          ),
+      ],
+      preview: [
+        for (final row in _rows(json['preview']))
+          CleanupPreviewRow(
+            category: _need<String>(row['category']),
+            verdict: _need<String>(row['verdict']),
+            entries: _need<int>(row['entries']),
+            bytes: _need<int>(row['bytes']),
+            requestable: row['requestable'] == true,
+          ),
+      ],
+      previewAt: json['preview_at'] == null ? null : _time(json['preview_at']),
+      requests: [
+        for (final row in _rows(json['requests'])) _cleanupRequest(row),
+      ],
+      actions: [
+        for (final row in _rows(json['actions']))
+          CleanupActionInfo(
+            at: _time(row['at']),
+            status: _need<String>(row['status']),
+            action: _need<String>(row['action']),
+            category: _need<String>(row['category']),
+            name: _need<String>(row['name']),
+            bytes: _need<int>(row['bytes']),
+          ),
+      ],
+    );
+  }
+
+  MediaJob _mediaJob(Map<String, Object?> row) => MediaJob(
+    id: _need<String>(row['id']),
+    editionId: _need<String>(row['edition_id']),
+    title: _need<String>(row['title']),
+    kind: _need<String>(row['kind']),
+    season: _maybe<int>(row['season']),
+    episode: _maybe<int>(row['episode']),
+    posterUrl: safeImageUrl(row['poster_url'], gateway: mediaBaseUrl),
+    state: _need<String>(row['state']),
+    sizeBytes: _need<int>(row['size_bytes']),
+    durationSeconds: _maybe<num>(row['duration_seconds'])?.toDouble(),
+    width: _maybe<int>(row['width']),
+    height: _maybe<int>(row['height']),
+    progress: _maybe<int>(row['progress']),
+    etaSeconds: _maybe<int>(row['eta_seconds']),
+    queuePosition: _maybe<int>(row['queue_position']),
+    attempts: _maybe<int>(row['attempts']) ?? 0,
+    failureCode: _maybe<String>(row['failure_code']),
+    reason: _maybe<String>(row['reason']),
+    nextAttemptAt: row['next_attempt_at'] == null
+        ? null
+        : _time(row['next_attempt_at']),
+    createdAt: _time(row['created_at']),
+    updatedAt: _time(row['updated_at']),
+    canRetry: row['can_retry'] == true,
+    canDiscard: row['can_discard'] == true,
+  );
+
   Future<AdminSettings> settings() async =>
       _settings(await _send('GET', '/settings'));
 
@@ -1811,7 +2000,10 @@ class AdminApi {
       json = null;
     }
     final status = response.statusCode;
-    if (status == 200 || status == 201) return json;
+    // 202: accepted, for the worker to do; 204: done, nothing to answer.
+    if (status == 200 || status == 201 || status == 202 || status == 204) {
+      return json;
+    }
     throw _failure(status, json);
   }
 

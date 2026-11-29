@@ -6483,6 +6483,660 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Email us'**
   String get supportEmail;
+
+  /// No description provided for @adminStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get adminStorage;
+
+  /// No description provided for @storageIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The media disk, the conversion queue, alerts and cleanup, from the server\'s own reports. It refreshes every 15 seconds.'**
+  String get storageIntro;
+
+  /// No description provided for @storageUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String storageUpdated(String time);
+
+  /// No description provided for @storageHealth.
+  ///
+  /// In en, this message translates to:
+  /// **'Health'**
+  String get storageHealth;
+
+  /// No description provided for @storageWorkerOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Worker reporting'**
+  String get storageWorkerOk;
+
+  /// No description provided for @storageWorkerSilent.
+  ///
+  /// In en, this message translates to:
+  /// **'Worker silent'**
+  String get storageWorkerSilent;
+
+  /// No description provided for @storageWorkerSilentFor.
+  ///
+  /// In en, this message translates to:
+  /// **'The media worker last reported {minutes} min ago. Nothing converts or publishes while it\'s silent.'**
+  String storageWorkerSilentFor(int minutes);
+
+  /// No description provided for @storageNoReport.
+  ///
+  /// In en, this message translates to:
+  /// **'The media worker hasn\'t reported yet.'**
+  String get storageNoReport;
+
+  /// No description provided for @storageUploadsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads open'**
+  String get storageUploadsOpen;
+
+  /// No description provided for @storageUploadsPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads paused'**
+  String get storageUploadsPaused;
+
+  /// No description provided for @storagePausedBecause.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused: {reason}'**
+  String storagePausedBecause(String reason);
+
+  /// No description provided for @storagePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause uploads'**
+  String get storagePause;
+
+  /// No description provided for @storageResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume uploads'**
+  String get storageResume;
+
+  /// No description provided for @storagePauseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause new uploads?'**
+  String get storagePauseTitle;
+
+  /// No description provided for @storagePauseMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads already started carry on. New ones wait, and try again by themselves, until uploads are resumed. Say why, for other admins.'**
+  String get storagePauseMessage;
+
+  /// No description provided for @storagePauseReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Why uploads are paused'**
+  String get storagePauseReason;
+
+  /// No description provided for @storagePaused.
+  ///
+  /// In en, this message translates to:
+  /// **'New uploads paused'**
+  String get storagePaused;
+
+  /// No description provided for @storageResumeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume uploads?'**
+  String get storageResumeTitle;
+
+  /// No description provided for @storageResumeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'New uploads start again, as long as the server has room for them.'**
+  String get storageResumeMessage;
+
+  /// No description provided for @storageResumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads resumed'**
+  String get storageResumed;
+
+  /// No description provided for @storageDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Media disk'**
+  String get storageDisk;
+
+  /// No description provided for @storageUsedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} used, {percent}%'**
+  String storageUsedOf(String used, String total, String percent);
+
+  /// No description provided for @storageFree.
+  ///
+  /// In en, this message translates to:
+  /// **'{free} free'**
+  String storageFree(String free);
+
+  /// No description provided for @storageOwed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No uploads in progress} =1{1 upload in progress still has {bytes} to send} other{{count} uploads in progress still have {bytes} to send}}'**
+  String storageOwed(int count, String bytes);
+
+  /// No description provided for @storageStale.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 upload idle for over a day ({bytes} unsent)} other{{count} uploads idle for over a day ({bytes} unsent)}}'**
+  String storageStale(int count, String bytes);
+
+  /// No description provided for @storageTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get storageTrend;
+
+  /// No description provided for @storageTrendSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk use went from {from}% to {to}% over the last 7 days'**
+  String storageTrendSummary(String from, String to);
+
+  /// No description provided for @storageQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get storageQueue;
+
+  /// No description provided for @storageQueueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is waiting or converting.'**
+  String get storageQueueEmpty;
+
+  /// No description provided for @storageOldestWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest waiting to convert: {age}'**
+  String storageOldestWaiting(String age);
+
+  /// No description provided for @storageDeferred.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 waiting to try again} other{{count} waiting to try again}}'**
+  String storageDeferred(int count);
+
+  /// No description provided for @storageReady24h.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None ready in the last 24 hours} =1{1 ready in the last 24 hours} other{{count} ready in the last 24 hours}}'**
+  String storageReady24h(int count);
+
+  /// No description provided for @storageFailures.
+  ///
+  /// In en, this message translates to:
+  /// **'Why videos wait or failed'**
+  String get storageFailures;
+
+  /// No description provided for @storageHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours} h'**
+  String storageHours(int hours);
+
+  /// No description provided for @storageMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String storageMinutes(int minutes);
+
+  /// No description provided for @storageAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get storageAlerts;
+
+  /// No description provided for @storageNoAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'No alerts. Storage and conversions look healthy.'**
+  String get storageNoAlerts;
+
+  /// No description provided for @storageCritical.
+  ///
+  /// In en, this message translates to:
+  /// **'Critical'**
+  String get storageCritical;
+
+  /// No description provided for @storageWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get storageWarning;
+
+  /// No description provided for @storageSince.
+  ///
+  /// In en, this message translates to:
+  /// **'Since {time}'**
+  String storageSince(String time);
+
+  /// No description provided for @storageVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get storageVideos;
+
+  /// No description provided for @storageFilterUnfinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get storageFilterUnfinished;
+
+  /// No description provided for @storageNoVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos here.'**
+  String get storageNoVideos;
+
+  /// No description provided for @storageShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more ({count} left)'**
+  String storageShowMore(int count);
+
+  /// No description provided for @storageEpisodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{title}, S{season} E{episode}'**
+  String storageEpisodeTitle(String title, int season, int episode);
+
+  /// No description provided for @storageQueuePlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Number {place} in the queue'**
+  String storageQueuePlace(int place);
+
+  /// No description provided for @storageAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 failed attempt} other{{count} failed attempts}}'**
+  String storageAttempts(int count);
+
+  /// No description provided for @storageTriesAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Tries again at {time}'**
+  String storageTriesAgain(String time);
+
+  /// No description provided for @storageProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{percent}% done'**
+  String storageProgress(int percent);
+
+  /// No description provided for @storageRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get storageRetry;
+
+  /// No description provided for @storageRetryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert this video again?'**
+  String get storageRetryTitle;
+
+  /// No description provided for @storageRetryMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{title} goes back in the queue and is converted again from its upload.'**
+  String storageRetryMessage(String title);
+
+  /// No description provided for @storageRetried.
+  ///
+  /// In en, this message translates to:
+  /// **'Back in the queue'**
+  String get storageRetried;
+
+  /// No description provided for @storageDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get storageDiscard;
+
+  /// No description provided for @storageDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard this video?'**
+  String get storageDiscardTitle;
+
+  /// No description provided for @storageDiscardMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload of {title} is deleted from the server. Its draft stays, ready for a new upload. This can\'t be undone.'**
+  String storageDiscardMessage(String title);
+
+  /// No description provided for @storageDiscarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded. The server deletes its upload shortly.'**
+  String get storageDiscarded;
+
+  /// No description provided for @storageStateUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading'**
+  String get storageStateUploading;
+
+  /// No description provided for @storageStateWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get storageStateWaiting;
+
+  /// No description provided for @storageStateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking'**
+  String get storageStateChecking;
+
+  /// No description provided for @storageStateConverting.
+  ///
+  /// In en, this message translates to:
+  /// **'Converting'**
+  String get storageStateConverting;
+
+  /// No description provided for @storageStatePublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing'**
+  String get storageStatePublishing;
+
+  /// No description provided for @storageStateRemoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing'**
+  String get storageStateRemoving;
+
+  /// No description provided for @storageStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get storageStateFailed;
+
+  /// No description provided for @storageStateReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get storageStateReady;
+
+  /// No description provided for @storageStateRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get storageStateRefused;
+
+  /// No description provided for @storageStateRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get storageStateRemoved;
+
+  /// No description provided for @failureStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for disk space'**
+  String get failureStorage;
+
+  /// No description provided for @failureOutputLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversion grew too large'**
+  String get failureOutputLimit;
+
+  /// No description provided for @failureTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Took too long'**
+  String get failureTimeout;
+
+  /// No description provided for @failureConversion.
+  ///
+  /// In en, this message translates to:
+  /// **'The video couldn\'t be converted'**
+  String get failureConversion;
+
+  /// No description provided for @failureConverter.
+  ///
+  /// In en, this message translates to:
+  /// **'The converter wasn\'t answering'**
+  String get failureConverter;
+
+  /// No description provided for @failureWorker.
+  ///
+  /// In en, this message translates to:
+  /// **'An error on the server'**
+  String get failureWorker;
+
+  /// No description provided for @failureMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload is missing'**
+  String get failureMissing;
+
+  /// No description provided for @failurePublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing to storage failed'**
+  String get failurePublish;
+
+  /// No description provided for @failureRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing it failed'**
+  String get failureRemove;
+
+  /// No description provided for @storageCleanup.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleanup'**
+  String get storageCleanup;
+
+  /// No description provided for @storageCleanupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'What the server could delete, from its check at {time}. Only what the database says is safe can be chosen here. The rest is for the server\'s runbook.'**
+  String storageCleanupIntro(String time);
+
+  /// No description provided for @storageCleanupNoPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'The server hasn\'t checked its files yet.'**
+  String get storageCleanupNoPreview;
+
+  /// No description provided for @storageEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item, {bytes}} other{{count} items, {bytes}}}'**
+  String storageEntries(int count, String bytes);
+
+  /// No description provided for @storageNeedsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'for review on the server'**
+  String get storageNeedsReview;
+
+  /// No description provided for @storageKept.
+  ///
+  /// In en, this message translates to:
+  /// **'kept'**
+  String get storageKept;
+
+  /// No description provided for @storageCleanupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected'**
+  String get storageCleanupAction;
+
+  /// No description provided for @storageCleanupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete these files from the server?'**
+  String get storageCleanupTitle;
+
+  /// No description provided for @storageCleanupMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'About {bytes} is deleted by the media worker, after it checks each file again. It runs only if cleanup is enabled on the server. This can\'t be undone.'**
+  String storageCleanupMessage(String bytes);
+
+  /// No description provided for @storageCleanupRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleanup asked for. The server does it within a minute.'**
+  String get storageCleanupRequested;
+
+  /// No description provided for @storageCleanupWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'A cleanup is waiting or running.'**
+  String get storageCleanupWaiting;
+
+  /// No description provided for @storageRecentCleanups.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent cleanups'**
+  String get storageRecentCleanups;
+
+  /// No description provided for @storageFreed.
+  ///
+  /// In en, this message translates to:
+  /// **'{bytes} freed'**
+  String storageFreed(String bytes);
+
+  /// No description provided for @requestPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get requestPending;
+
+  /// No description provided for @requestRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get requestRunning;
+
+  /// No description provided for @requestDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get requestDone;
+
+  /// No description provided for @requestRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get requestRefused;
+
+  /// No description provided for @requestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get requestFailed;
+
+  /// No description provided for @cleanupPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies of published videos'**
+  String get cleanupPublished;
+
+  /// No description provided for @cleanupRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies of deleted videos'**
+  String get cleanupRemoved;
+
+  /// No description provided for @cleanupRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Refused uploads'**
+  String get cleanupRefused;
+
+  /// No description provided for @cleanupWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Leftover conversion work'**
+  String get cleanupWorkspace;
+
+  /// No description provided for @cleanupExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads past their resume window'**
+  String get cleanupExpired;
+
+  /// No description provided for @cleanupQuarantineExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantined over 72 hours'**
+  String get cleanupQuarantineExpired;
+
+  /// No description provided for @cleanupOrphan.
+  ///
+  /// In en, this message translates to:
+  /// **'Files with no record'**
+  String get cleanupOrphan;
+
+  /// No description provided for @cleanupUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown files'**
+  String get cleanupUnknown;
+
+  /// No description provided for @cleanupAbandoned.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads idle for over a day'**
+  String get cleanupAbandoned;
+
+  /// No description provided for @cleanupFailedKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed videos kept over a week'**
+  String get cleanupFailedKept;
+
+  /// No description provided for @cleanupQuarantined.
+  ///
+  /// In en, this message translates to:
+  /// **'In quarantine'**
+  String get cleanupQuarantined;
+
+  /// No description provided for @cleanupActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads in progress'**
+  String get cleanupActive;
+
+  /// No description provided for @cleanupFailedSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed videos\' uploads'**
+  String get cleanupFailedSource;
+
+  /// No description provided for @cleanupInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get cleanupInUse;
+
+  /// No description provided for @cleanupLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Links (never touched)'**
+  String get cleanupLink;
 }
 
 class _AppLocalizationsDelegate

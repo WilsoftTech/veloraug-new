@@ -192,3 +192,24 @@ To change the thresholds, use `VELORAUG_ALERT_DISK_WARNING_PCT`, `_DISK_CRITICAL
 If the whole server is down, or Neon is unreachable, nothing on it can send an email. For that, use a free external check that expects a regular ping, such as healthchecks.io, or an OCI Monitoring alarm on the instance. Neither is set up yet; the owner chooses.
 
 The same rules also exist as Loki rules (`infra/monitoring/security-alerts.yaml`, group `veloraug-media`), ready for when a Loki ruler and Alertmanager are connected.
+
+## 8. The admin dashboard: Admin → Storage
+
+Every admin sees the same thing. It refreshes every 15 seconds while the tab is open.
+
+| Section | Shows |
+| --- | --- |
+| Health | Whether the worker is reporting, whether uploads are open or paused (and why), and the pause/resume button |
+| Media disk | Use, free space, what uploads in progress still have to send, idle uploads, and a 7-day trend from hourly samples |
+| Queue | Originals by state, the oldest waiting, those waiting to try again, those ready in the last 24 h, and failure codes |
+| Alerts | The alerts firing now, from section 7 |
+| Videos | Each original with its title, size, length, resolution, place in the queue, progress and time left (only when the worker reported them), attempts and failure. Filters: not finished, waiting, converting, publishing, failed |
+| Cleanup | The worker's dry run by category, every 10 minutes, and recent cleanup requests |
+
+What admins can do. Each action is confirmed in the app, checked again on the server, and recorded in the audit log:
+- **Pause uploads**, with a reason other admins see, and **resume** them. This is the same switch as `ops admission`.
+- **Retry** a failed video: it goes back in the queue with its attempts reset.
+- **Discard** a failed video, or one waiting that hasn't started: the worker deletes its upload, and the draft stays.
+- **Delete selected:** asks the worker to clean the chosen *eligible* categories. It needs `DELETE` typed. The worker does it within a minute, re-checking every file, **only if `VELORAUG_MEDIA_CLEANUP_ENABLED=true` on the server**. Otherwise the request shows as Refused. Review categories (orphans, unknown files, idle uploads) can't be chosen here: use section 4.
+
+The API never sees the media folders: everything on the dashboard comes from what the worker writes to Neon (migration 0026).

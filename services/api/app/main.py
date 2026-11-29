@@ -10,6 +10,7 @@ from app.account import IdentityDeleter
 from app.account_routes import router as account_router
 from app.admin import router as admin_router
 from app.admin_billing import router as billing_router
+from app.admin_media import router as admin_media_router
 from app.auth import TokenVerifier
 from app.catalogue import Refresher
 from app.config import Settings
@@ -204,4 +205,5 @@ def create_app(
     app.include_router(billing_router)
     app.include_router(account_router)
     app.include_router(settings_router)
+    app.include_router(admin_media_router)
     return app
