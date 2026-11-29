@@ -6,6 +6,7 @@ The database tests run on a real local Postgres, as veloraug_media. Skipped
 without one: see tests/db_support.py.
 """
 
+import hashlib
 import os
 import uuid
 from pathlib import Path
@@ -42,28 +43,81 @@ MASTER = """#EXTM3U
 
 
 class FakeBucket:
-    """Keeps what was uploaded: key -> (bytes, content type, cache, class)."""
+    """Keeps what was uploaded: key -> (bytes, content type, cache, class).
 
-    def __init__(self, wrong_size_for: str | None = None, fail_uploads: int = 0):
+    Like R2: an object sent in one request has the MD5 of what was stored as
+    its ETag; one sent in parts (multipart_threshold or larger) has an ETag
+    that isn't one. Faults to inject: a short copy (wrong_size_for), a copy
+    of the right size with one byte changed (corrupt), an object that
+    vanishes from the listing (drop), and an ETag that isn't an MD5
+    (odd_etags), as some S3 services give."""
+
+    def __init__(
+        self,
+        wrong_size_for: str | None = None,
+        fail_uploads: int = 0,
+        corrupt: str | None = None,
+        drop: str | None = None,
+        multipart_threshold: int = 64 * 1024**2,
+        odd_etags: bool = False,
+    ):
         self.objects: dict[str, tuple[bytes, str, str | None, str]] = {}
+        self.metadata: dict[str, dict] = {}
         self.order: list[str] = []
         self.wrong_size_for = wrong_size_for
         self.fail_uploads = fail_uploads
+        self.corrupt = corrupt
+        self.drop = drop
+        self.multipart_threshold = multipart_threshold
+        self.odd_etags = odd_etags
+        self.ranges_read = 0
 
-    def upload(self, path, key, content_type, cache_control=None, infrequent=False):
+    def upload(
+        self,
+        path,
+        key,
+        content_type,
+        cache_control=None,
+        infrequent=False,
+        sha256=None,
+    ):
         if self.fail_uploads:
             self.fail_uploads -= 1
             raise ConnectionError("R2 hung up")
         data = Path(path).read_bytes()
         if self.wrong_size_for and key.endswith(self.wrong_size_for):
             data = data[:-1]
+        if self.corrupt and key.endswith(self.corrupt) and data:
+            middle = len(data) // 2
+            data = data[:middle] + bytes([data[middle] ^ 0xFF]) + data[middle + 1 :]
         cls = "STANDARD_IA" if infrequent else "STANDARD"
         self.objects[key] = (data, content_type, cache_control, cls)
+        self.metadata[key] = {"sha256": sha256} if sha256 else {}
         self.order.append(key)
 
     def size(self, key):
         found = self.objects.get(key)
         return len(found[0]) if found else None
+
+    def list(self, prefix):
+        found = {}
+        for key, (data, *_) in self.objects.items():
+            if not key.startswith(prefix):
+                continue
+            if self.drop and key.endswith(self.drop):
+                continue
+            if self.odd_etags:
+                etag = "0x8DCC7E4AF1A2B3C"
+            elif len(data) >= self.multipart_threshold:
+                etag = hashlib.md5(b"parts", usedforsecurity=False).hexdigest() + "-2"
+            else:
+                etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
+            found[key] = (len(data), etag)
+        return found
+
+    def read_range(self, key, start, length):
+        self.ranges_read += 1
+        return self.objects[key][0][start : start + length]
 
     def download(self, key, path):
         Path(path).write_bytes(self.objects[key][0])
@@ -82,6 +136,22 @@ class FakeBucket:
         return len(keys)
 
 
+def playlist(index: int, chunks: int = 3) -> str:
+    """A quality's playlist as FFmpeg writes it for fMP4 HLS."""
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:7",
+        "#EXT-X-TARGETDURATION:6",
+        "#EXT-X-MEDIA-SEQUENCE:0",
+        "#EXT-X-PLAYLIST-TYPE:VOD",
+        "#EXT-X-INDEPENDENT-SEGMENTS",
+        f'#EXT-X-MAP:URI="init_{index}.mp4"',
+    ]
+    for n in range(chunks):
+        lines += ["#EXTINF:6.000000,", f"seg_{n:05d}.m4s"]
+    return "\n".join([*lines, "#EXT-X-ENDLIST", ""])
+
+
 def converted(output: Path, uploads: Path, original_id, qualities=("360p", "720p")):
     """The files FFmpeg and tusd leave for one original."""
     out = output / str(original_id)
@@ -90,7 +160,7 @@ def converted(output: Path, uploads: Path, original_id, qualities=("360p", "720p
         (out / name / f"init_{index}.mp4").write_bytes(os.urandom(700))
         for n in range(3):
             (out / name / f"seg_{n:05d}.m4s").write_bytes(os.urandom(1000 + n))
-        (out / name / "index.m3u8").write_text("#EXTM3U\n")
+        (out / name / "index.m3u8").write_text(playlist(index))
         (out / name / "download.mp4").write_bytes(os.urandom(4000))
     (out / "master.m3u8").write_text(MASTER)
     (uploads / str(original_id)).write_bytes(os.urandom(5000))
@@ -295,7 +365,8 @@ def test_publishing_uploads_everything_in_order_and_marks_it_ready(
     heights = [(h, w, b) for h, w, b, _ in qualities_of(owner_url, original_id)]
     assert heights == [(360, 640, 895245), (720, 1280, 2914299)]
     # A quality's size is what is streamed, not the download file as well.
-    streamed = 700 + 1000 + 1001 + 1002 + len("#EXTM3U" + os.linesep)
+    index = len(bucket.objects[f"{prefix}/360p/index.m3u8"][0])
+    streamed = 700 + 1000 + 1001 + 1002 + index
     sizes = [size for *_, size in qualities_of(owner_url, original_id)]
     assert sizes == [streamed, streamed]
     assert not (output / str(original_id)).exists()

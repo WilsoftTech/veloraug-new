@@ -2,9 +2,26 @@
 
 The media worker calls this once an original is converted and 'publishing'.
 Every chunk is uploaded first, then each quality's playlist, then the master
-playlist, so no playlist ever names a file that isn't there yet. Every
-object's size is checked in R2 before the original is marked 'ready'. Only
-then are the local copies deleted. See "R2" in docs/step-07a-uploads-plan.md.
+playlist, so no playlist ever names a file that isn't there yet. Only once
+publication is verified is the original marked 'ready', and only then are
+the local copies deleted. See "R2" in docs/step-07a-uploads-plan.md.
+
+Verification, since Milestone 2 (docs/architecture/MEDIA_LIFECYCLE.md):
+1. Before anything is sent, the local playlists must be whole: the master
+   names each quality, and each quality's playlist is finished
+   (#EXT-X-ENDLIST), names at least one chunk, and names only plain files in
+   its own folder that exist.
+2. Each object goes up with its SHA-256 in its metadata (x-amz-meta-sha256),
+   a record for later audits and recovery checks.
+3. Afterwards the R2 listing of the original's folder must hold every object
+   sent, at its size. An object sent in one request must also have, as its
+   ETag, the MD5 R2 itself computed of what it stored. An object sent in
+   parts has no such ETag (a multipart ETag isn't a checksum of the
+   content), so byte ranges at its start, end and evenly between are read
+   back and compared with the local file.
+An ETag that isn't an MD5, as some S3 services give, is logged and the size
+alone is trusted for that object, so a provider difference can't stop every
+publish. A mismatch always stops it.
 
 Until 19 November 2026 the original itself also went to R2, in Infrequent
 Access, under originals/. It no longer does: the owner keeps their own copy,
@@ -20,12 +37,13 @@ Paths in R2 use VeloraUG's IDs only:
 """
 
 import errno
+import hashlib
 import logging
 import re
 import shutil
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -79,6 +97,9 @@ def remove_tree(path: Path, *, strict: bool = False) -> bool:
 
 
 class Store(Protocol):
+    # Files this size or larger are sent in parts.
+    multipart_threshold: int
+
     def upload(
         self,
         path: Path,
@@ -86,9 +107,16 @@ class Store(Protocol):
         content_type: str,
         cache_control: str | None = None,
         infrequent: bool = False,
+        sha256: str | None = None,
     ) -> None: ...
 
     def size(self, key: str) -> int | None: ...
+
+    def list(self, prefix: str) -> dict[str, tuple[int, str | None]]:
+        """Every object under prefix: key -> (size, ETag without quotes)."""
+        ...
+
+    def read_range(self, key: str, start: int, length: int) -> bytes: ...
 
     def delete_prefix(self, prefix: str) -> int: ...
 
@@ -198,6 +226,7 @@ class R2Store:
             multipart_chunksize=64 * 1024**2,
             max_concurrency=4,
         )
+        self.multipart_threshold = self.transfer.multipart_threshold
 
     def upload(
         self,
@@ -206,15 +235,35 @@ class R2Store:
         content_type: str,
         cache_control: str | None = None,
         infrequent: bool = False,
+        sha256: str | None = None,
     ) -> None:
         extra = {"ContentType": content_type}
         if cache_control:
             extra["CacheControl"] = cache_control
         if infrequent:
             extra["StorageClass"] = "STANDARD_IA"
+        if sha256:
+            extra["Metadata"] = {"sha256": sha256}
         self.client.upload_file(
             str(path), self.bucket, key, ExtraArgs=extra, Config=self.transfer
         )
+
+    def list(self, prefix: str) -> dict[str, tuple[int, str | None]]:
+        found: dict[str, tuple[int, str | None]] = {}
+        pages = self.client.get_paginator("list_objects_v2").paginate(
+            Bucket=self.bucket, Prefix=prefix
+        )
+        for page in pages:
+            for item in page.get("Contents", []):
+                etag = (item.get("ETag") or "").strip('"') or None
+                found[item["Key"]] = (item["Size"], etag)
+        return found
+
+    def read_range(self, key: str, start: int, length: int) -> bytes:
+        response = self.client.get_object(
+            Bucket=self.bucket, Key=key, Range=f"bytes={start}-{start + length - 1}"
+        )
+        return response["Body"].read()
 
     def size(self, key: str) -> int | None:
         from botocore.exceptions import ClientError
@@ -288,6 +337,126 @@ def ladder_height(quality: Quality) -> int:
     return int(quality.name.rstrip("p"))
 
 
+# A playlist may only name a plain file in its own folder.
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+_MAP_URI = re.compile(r'#EXT-X-MAP:.*?URI="([^"]*)"')
+# Bytes read back from each sampled range of an object sent in parts.
+SAMPLE_BYTES = 1024**2
+SAMPLES = 6
+
+
+@dataclass
+class Sent:
+    """One file sent: where from, its size and digests."""
+
+    path: Path
+    size: int
+    md5: str
+    sha256: str
+
+
+@dataclass
+class Verification:
+    """What the R2 check found. `problems` empty means publishable."""
+
+    problems: list[str] = field(default_factory=list)
+    md5_checked: int = 0
+    ranges_checked: int = 0
+    size_only: int = 0
+    unexpected: int = 0
+
+
+def digests(path: Path) -> tuple[str, str]:
+    """The file's MD5 and SHA-256, read once."""
+    md5, sha = hashlib.md5(usedforsecurity=False), hashlib.sha256()
+    with path.open("rb") as file:
+        while chunk := file.read(1024**2):
+            md5.update(chunk)
+            sha.update(chunk)
+    return md5.hexdigest(), sha.hexdigest()
+
+
+def playlist_files(text: str) -> list[str]:
+    """The files a quality's playlist names: its init file, then chunks."""
+    names = list(_MAP_URI.findall(text))
+    names += [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    return names
+
+
+def hls_problems(out: Path, qualities: list[Quality]) -> list[str]:
+    """What is wrong with the converted files, before any is sent."""
+    if not qualities:
+        return ["The master playlist names no quality."]
+    problems = []
+    for quality in qualities:
+        folder = out / quality.name
+        playlist = folder / "index.m3u8"
+        if not _PLAIN_NAME.fullmatch(quality.name) or not playlist.is_file():
+            problems.append(f"{quality.name} has no playlist.")
+            continue
+        text = playlist.read_text(encoding="utf-8")
+        if "#EXT-X-ENDLIST" not in text:
+            problems.append(f"{quality.name}'s playlist isn't finished.")
+        named = playlist_files(text)
+        if not any(not name.startswith("init") for name in named):
+            problems.append(f"{quality.name}'s playlist names no chunks.")
+        for name in named:
+            if not _PLAIN_NAME.fullmatch(name):
+                problems.append(f"{quality.name}'s playlist names {name[:60]!r}.")
+            elif not (folder / name).is_file():
+                problems.append(f"{quality.name}'s playlist names missing {name}.")
+    return problems
+
+
+def sample_offsets(size: int, samples: int = SAMPLES, width: int = SAMPLE_BYTES):
+    """Where to read back an object sent in parts: the start, the end and
+    evenly between, each `width` bytes or the whole file if smaller."""
+    if size <= width:
+        return [(0, size)] if size else []
+    last = size - width
+    points = {round(last * i / (samples - 1)) for i in range(samples)}
+    return [(start, width) for start in sorted(points)]
+
+
+def verify_remote(store: Store, prefix: str, sent: dict[str, Sent]) -> Verification:
+    """Checks R2 holds every object sent, intact. See the module's notes."""
+    result = Verification()
+    listed = store.list(prefix + "/")
+    for key, local in sent.items():
+        found = listed.get(key)
+        short = "/".join(key.rsplit("/", 2)[-2:])
+        if found is None:
+            result.problems.append(f"R2 has no {short}.")
+            continue
+        size, etag = found
+        if size != local.size:
+            result.problems.append(
+                f"R2 has {size} bytes for {short} instead of {local.size}."
+            )
+            continue
+        if local.size < store.multipart_threshold:
+            if etag and re.fullmatch(r"[0-9a-f]{32}", etag):
+                result.md5_checked += 1
+                if etag != local.md5:
+                    result.problems.append(f"R2's copy of {short} differs.")
+            else:
+                result.size_only += 1
+            continue
+        with local.path.open("rb") as file:
+            for start, length in sample_offsets(local.size):
+                file.seek(start)
+                if store.read_range(key, start, length) != file.read(length):
+                    result.problems.append(f"R2's copy of {short} differs.")
+                    break
+                result.ranges_checked += 1
+    result.unexpected = len(set(listed) - set(sent))
+    return result
+
+
 class Publisher:
     def __init__(
         self, database: Database, store: Store, upload_dir: Path, output_dir: Path
@@ -320,20 +489,30 @@ class Publisher:
         if not (out / "master.m3u8").is_file() or not source.is_file():
             raise PublishError("The converted files or the original are missing.")
         qualities = read_master(out / "master.m3u8")
+        problems = hls_problems(out, qualities)
+        if problems:
+            raise PublishError("The converted files aren't whole: " + problems[0])
         prefix = f"movies/{item_id}/{original_id}"
+        if any(p.is_symlink() for p in out.rglob("*")):
+            # Never upload what a link points at, which could be any file.
+            raise PublishError("The converted files contain a symbolic link.")
 
-        sent: dict[str, int] = {}
+        sent: dict[str, Sent] = {}
         total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) or 1
 
         def send(path: Path, key: str, content_type: str, **options) -> None:
-            self.store.upload(path, key, content_type, **options)
-            sent[key] = path.stat().st_size
+            md5, sha256 = digests(path)
+            self.store.upload(path, key, content_type, sha256=sha256, **options)
+            sent[key] = Sent(path, path.stat().st_size, md5, sha256)
             if on_progress is not None:
-                on_progress(min(99, sum(sent.values()) * 100 // total))
+                done = sum(s.size for s in sent.values())
+                on_progress(min(99, done * 100 // total))
 
         for quality in qualities:
             folder = out / quality.name
-            files = sorted(p for p in folder.iterdir() if p.name != "index.m3u8")
+            files = sorted(
+                p for p in folder.iterdir() if p.is_file() and p.name != "index.m3u8"
+            )
             for path in [*files, folder / "index.m3u8"]:
                 send(
                     path,
@@ -350,13 +529,21 @@ class Publisher:
         # Since 19 November 2026 the original isn't sent: the owner keeps
         # their own copy, and 1080p is close enough to convert again from.
 
-        for key, expected in sent.items():
-            found = self.store.size(key)
-            if found != expected:
-                raise PublishError(
-                    f"R2 has {found} bytes for {key.rsplit('/', 2)[-2:]} "
-                    f"instead of {expected}."
-                )
+        check = verify_remote(self.store, prefix, sent)
+        if check.problems:
+            more = len(check.problems) - 1
+            raise PublishError(
+                check.problems[0] + (f" ({more} more problem(s))" if more else "")
+            )
+        logger.info(
+            "original %s verified in R2: %s by MD5, %s by read-back, "
+            "%s by size only, %s other object(s) under its folder",
+            original_id,
+            check.md5_checked,
+            check.ranges_checked,
+            check.size_only,
+            check.unexpected,
+        )
 
         with self.database.anonymous() as conn:
             for quality in qualities:

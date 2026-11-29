@@ -6,8 +6,10 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > **Milestone 1** is implemented on branch `feat/media-lifecycle`. It is not deployed. It covers Phase 1 items 1, 2 and 5 and Phase 5 item 1 (leases and attempts), and fixes the new findings A10-1, A10-2, A10-3, A10-5 and A10-6. It also adds the read-only cleanup dry run, `app.media_ops report`, and the requeue tool. See [MEDIA_LIFECYCLE.md](../architecture/MEDIA_LIFECYCLE.md).
 >
+> **Milestone 2** is on branch `feat/media-lifecycle-m2`, stacked on Milestone 1, and not deployed. It does Phase 1 item 3 and fixes A02-3: local playlist checks, an MD5 ETag check for objects sent in one request, read-back ranges for multipart objects, a listing comparison, and SHA-256 metadata.
+>
 > Still open:
-> - Phase 1 items 3 (content checksums and listing verification) and 6.
+> - Phase 1 item 6 (safer deploys).
 > - Phases 2, 3, 4, 6, 7 and 8.
 
 The phases are ordered by what they do:
