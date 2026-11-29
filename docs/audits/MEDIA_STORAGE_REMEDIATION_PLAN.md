@@ -30,7 +30,9 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > Still open:
 > - Phase 1 item 6 (safer deploys).
-> - Phases 2 and 8, plus the FFmpeg benchmarks, capacity and cost model, and rollout docs.
+> - Phases 2 and 8, and the FFmpeg benchmarks.
+>
+> How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md).
 
 The phases are ordered by what they do:
 

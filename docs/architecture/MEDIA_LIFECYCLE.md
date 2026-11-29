@@ -83,7 +83,7 @@ Backoff is `retry_base_seconds × 2^(n−1)`, capped at `retry_max_seconds`, wit
 
 A failed check raises `PublishError`. The worker records `failure_code = verification_failed` and retries with backoff, re-uploading everything. After `publish_attempts` tries the original is `failed`, and its files are kept. The log line `original … verified in R2: N by MD5, N by read-back, N by size only` gives the counts for each publish.
 
-**Before deploying,** run `scripts/check_r2.py` against the production bucket. It confirms that R2 gives an MD5 ETag for a single-request upload, keeps the SHA-256 metadata, and serves byte ranges.
+**Before deploying,** run `scripts/check_r2.py` against the production bucket. The command is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md) Stage B2: the worker's image doesn't contain `scripts/`, so it is mounted in. It confirms that R2 gives an MD5 ETag for a single-request upload, keeps the SHA-256 metadata, and serves byte ranges.
 
 ## History
 
