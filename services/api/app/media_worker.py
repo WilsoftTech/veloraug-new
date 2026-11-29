@@ -204,6 +204,9 @@ class Policy:
     # Removals and publishes in a row before one conversion is let through,
     # so a large deletion can't stall the queue.
     cleanup_per_cycle: int = 5
+    # An upload with no new bytes for this long stops holding disk space for
+    # upload admission. Proposed default; see the remediation plan.
+    reservation_idle_seconds: int = 24 * 3600
     # A file every media folder must hold, or nothing is touched. Its text
     # must be volume_id when that is set. None turns the check off.
     root_marker: str | None = None
@@ -1451,6 +1454,79 @@ class Worker:
             return True
         return False
 
+    def capacity(self) -> dict:
+        """What upload admission needs to know about the media disk.
+
+        Free and total bytes: the smaller free of the upload and output
+        folders, which are one volume in production. Then, for every upload
+        in progress, the bytes it still owes: declared size less what its
+        data file holds. One whose file hasn't changed, and that hasn't
+        started, within reservation_idle_seconds counts as stale: it no
+        longer holds space, and is left for abandoned-upload review."""
+        uploads = shutil.disk_usage(self.upload_dir)
+        output = shutil.disk_usage(self.output_dir)
+        now = time.time()
+        with self.database.anonymous() as conn:
+            # Taken before the read, less a minute: an upload committed while
+            # this runs is then counted twice (here and by the hook, as new),
+            # never by neither. Over-counting only errs towards refusing.
+            (sampled_at,) = conn.execute(
+                "select clock_timestamp() - interval '60 seconds'"
+            ).fetchone()
+            rows = conn.execute(
+                """
+                select id, size_bytes, extract(epoch from created_at)
+                from public.media_originals where state = 'uploading'
+                """
+            ).fetchall()
+        found = dict(
+            sampled_at=sampled_at,
+            free_bytes=min(uploads.free, output.free),
+            total_bytes=uploads.total,
+            active_uploads=0,
+            active_owed_bytes=0,
+            stale_uploads=0,
+            stale_owed_bytes=0,
+        )
+        for original_id, size, created in rows:
+            data = self.upload_dir / str(original_id)
+            try:
+                stat = data.lstat()
+                on_disk, touched = stat.st_size, stat.st_mtime
+            except OSError:
+                on_disk, touched = 0, 0.0
+            owed = max(0, size - on_disk)
+            idle = now - max(touched, float(created))
+            kind = "active" if idle < self.policy.reservation_idle_seconds else "stale"
+            found[f"{kind}_uploads"] += 1
+            found[f"{kind}_owed_bytes"] += owed
+        return found
+
+    def write_capacity(self) -> dict:
+        found = self.capacity()
+        with self.database.anonymous() as conn:
+            conn.execute(
+                """
+                insert into public.media_capacity
+                  (id, sampled_at, free_bytes, total_bytes, active_uploads,
+                   active_owed_bytes, stale_uploads, stale_owed_bytes, worker_id)
+                values (1, %(sampled_at)s, %(free_bytes)s, %(total_bytes)s,
+                        %(active_uploads)s, %(active_owed_bytes)s,
+                        %(stale_uploads)s, %(stale_owed_bytes)s, %(worker)s)
+                on conflict (id) do update set
+                  sampled_at = excluded.sampled_at,
+                  free_bytes = excluded.free_bytes,
+                  total_bytes = excluded.total_bytes,
+                  active_uploads = excluded.active_uploads,
+                  active_owed_bytes = excluded.active_owed_bytes,
+                  stale_uploads = excluded.stale_uploads,
+                  stale_owed_bytes = excluded.stale_owed_bytes,
+                  worker_id = excluded.worker_id
+                """,
+                {**found, "worker": self.policy.worker_id},
+            )
+        return found
+
     def report_capacity(self) -> None:
         """Gauges, as audit events every minute. queue_age is the oldest
         original waiting to be converted, by when it arrived. Before 0022 it
@@ -1483,8 +1559,10 @@ class Worker:
         audit.event("worker.deferred", count=deferred)
         problem = self.storage_problem()
         if problem is not None:
+            # No snapshot either: it goes stale, and upload admission waits.
             audit.event("worker.storage_unavailable", reason=problem)
             return
+        self.write_capacity()
         for directory in {self.output_dir, self.upload_dir}:
             usage = shutil.disk_usage(directory)
             audit.event(
@@ -1553,6 +1631,7 @@ class WorkerSettings(MediaSettings):
     output_ratio: float = Field(3.5, ge=1.0, le=20.0)
     conversion_reserve_bytes: int = Field(2 * 1024**3, ge=MIN_FREE_BYTES)
     cleanup_per_cycle: int = Field(5, ge=1, le=100)
+    reservation_idle_seconds: int = Field(24 * 3600, ge=600)
     root_marker: str | None = Field(None, pattern=r"^\.[A-Za-z0-9._-]{1,64}$")
     volume_id: str | None = Field(None, max_length=100)
 
@@ -1567,6 +1646,7 @@ class WorkerSettings(MediaSettings):
             output_ratio=self.output_ratio,
             conversion_reserve_bytes=self.conversion_reserve_bytes,
             cleanup_per_cycle=self.cleanup_per_cycle,
+            reservation_idle_seconds=self.reservation_idle_seconds,
             root_marker=self.root_marker,
             volume_id=self.volume_id,
         )

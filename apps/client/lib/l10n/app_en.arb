@@ -855,6 +855,26 @@
       }
     }
   },
+  "uploadServerWaiting": "{reason} Trying again in {minutes} min.",
+  "@uploadServerWaiting": {
+    "description": "An upload the server can't take yet, such as when its storage is nearly full. reason is the server's own sentence.",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadServerWaitingNoReason": "The server can't take this upload yet. Trying again in {minutes} min.",
+  "@uploadServerWaitingNoReason": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "uploadWaitingNetwork": "Stopped at {percent}%. Carries on when the network is back.",
   "@uploadWaitingNetwork": {
     "placeholders": {

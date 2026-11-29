@@ -30,6 +30,10 @@ import 'tus.dart';
 /// The label on keys the upload screen makes.
 const String browserUploadKeyLabel = 'Browser upload';
 
+/// How long new uploads wait after the server says it can't take one yet,
+/// because its storage is nearly full or uploads are paused.
+const Duration uploadServerWait = Duration(minutes: 5);
+
 const List<Duration> uploadRetryDelays = [
   Duration(seconds: 1),
   Duration(seconds: 3),
@@ -274,6 +278,10 @@ class UploadTask {
   /// The server had lost the upload, so it started again from the start.
   bool restarted = false;
 
+  /// The server's reason it can't take this upload yet, such as storage
+  /// being nearly full, while it waits to try again.
+  String? serverWaiting;
+
   /// Paused when the page was left, so it stays paused once its file is back.
   bool _wasPaused = false;
   String? _key;
@@ -397,6 +405,12 @@ class UploadQueue extends ChangeNotifier {
   int _ids = 0;
   bool _busy = false;
   bool _disposed = false;
+
+  /// Until then, no new upload is started on the server, after it said it
+  /// can't take one: otherwise every queued film would make its draft and
+  /// be refused in turn. Uploads already started carry on.
+  DateTime? _heldUntil;
+  Timer? _holdTimer;
 
   List<UploadTask> get tasks => List.unmodifiable(_tasks);
 
@@ -686,10 +700,22 @@ class UploadQueue extends ChangeNotifier {
 
   UploadTask? _find(String id) => _tasks.where((t) => t.id == id).firstOrNull;
 
+  bool get _held {
+    final until = _heldUntil;
+    if (until == null) return false;
+    if (_now().isBefore(until)) return true;
+    _heldUntil = null;
+    return false;
+  }
+
   void _pump() {
     while (_running < maxParallel) {
+      final held = _held;
       final next = _tasks
-          .where((t) => t.phase == UploadPhase.queued)
+          .where(
+            (t) =>
+                t.phase == UploadPhase.queued && (!held || t.uploadUrl != null),
+          )
           .firstOrNull;
       if (next == null) break;
       _running++;
@@ -803,6 +829,11 @@ class UploadQueue extends ChangeNotifier {
       }
     } on TusTooLarge {
       if (!_stopped(task)) _fail(task, UploadProblem.tooLarge);
+    } on TusServerWaiting catch (error) {
+      if (_stopped(task)) return;
+      task.serverWaiting = error.message;
+      _holdNewUploads();
+      _retryLater(task, uploadServerWait);
     } on TusException {
       if (!_stopped(task)) _retryLater(task);
     } on AdminException catch (error) {
@@ -886,7 +917,8 @@ class UploadQueue extends ChangeNotifier {
     );
     task
       ..uploadUrl = url
-      .._key = null;
+      .._key = null
+      ..serverWaiting = null;
     await _persist(task);
     return true;
   }
@@ -907,8 +939,17 @@ class UploadQueue extends ChangeNotifier {
     }
   }
 
-  void _retryLater(UploadTask task) {
+  void _holdNewUploads() {
+    _heldUntil = _now().add(uploadServerWait);
+    _holdTimer?.cancel();
+    _holdTimer = Timer(uploadServerWait, () {
+      if (!_disposed) _pump();
+    });
+  }
+
+  void _retryLater(UploadTask task, [Duration? wait]) {
     final delay =
+        wait ??
         uploadRetryDelays[math.min(
           task._attempt,
           uploadRetryDelays.length - 1,
@@ -1005,6 +1046,7 @@ class UploadQueue extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _online.cancel();
+    _holdTimer?.cancel();
     for (final task in _tasks) {
       task._timer?.cancel();
       task._cancel?.cancel();

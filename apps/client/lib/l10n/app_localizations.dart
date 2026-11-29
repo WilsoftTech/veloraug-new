@@ -2182,6 +2182,18 @@ abstract class AppLocalizations {
   /// **'Stopped at {percent}%. Trying again in {seconds} s.'**
   String uploadRetryIn(int percent, int seconds);
 
+  /// An upload the server can't take yet, such as when its storage is nearly full. reason is the server's own sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{reason} Trying again in {minutes} min.'**
+  String uploadServerWaiting(String reason, int minutes);
+
+  /// No description provided for @uploadServerWaitingNoReason.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t take this upload yet. Trying again in {minutes} min.'**
+  String uploadServerWaitingNoReason(int minutes);
+
   /// No description provided for @uploadWaitingNetwork.
   ///
   /// In en, this message translates to:
