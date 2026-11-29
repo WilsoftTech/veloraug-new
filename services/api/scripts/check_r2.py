@@ -15,8 +15,10 @@ the listing gives a small object's MD5 as its ETag, that the SHA-256 sent as
 metadata comes back, and that byte ranges of the large one read back intact.
 Run it, and see that check pass, before deploying Milestone 2. Publishing
 falls back to the size only when an ETag isn't 32 hex digits. An ETag that
-looks like an MD5 but isn't one would make every publish fail verification. Infrequent Access bills the
-65 MB object for 30 days even though it is deleted: well under a cent.
+looks like an MD5 but isn't one would make every publish fail verification.
+
+Infrequent Access bills the 65 MB object for 30 days even though it is
+deleted: well under a cent.
 """
 
 import os
