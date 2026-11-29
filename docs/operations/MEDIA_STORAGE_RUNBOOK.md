@@ -136,3 +136,59 @@ docker compose -f infra/compose.prod.yaml up -d
 ```
 
 **Never** start containers with `/opt/veloraug/uploads` on the boot disk: tusd would write uploads there.
+
+## 7. Storage alerts by email
+
+The media worker checks these every minute and emails the owner. A separate `media-watchdog` container emails if the worker itself stops reporting. Each alert sends:
+- one email when it starts;
+- a reminder every 6 hours while it lasts;
+- one email when it clears.
+
+Alerts due at the same check share one email. Alert state is kept in `media_alerts`, so restarts don't resend.
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `media_volume` | The media volume is missing or isn't the expected one | critical |
+| `media_disk` | The media disk is 75% used; critical at 85% | warning / critical |
+| `boot_disk` | The boot disk is 85% used | critical |
+| `queue_age` | The oldest film has waited 24 h to convert | warning |
+| `stuck_publishing`, `stuck_removing` | An original has been publishing or removing for 2 h | warning |
+| `repeated_failures` | 3 originals failed in an hour | warning |
+| `converter` | 2 originals are waiting on a converter that doesn't answer | critical |
+| `remote_storage` | Publishing to R2 has failed 3 times for a film | warning |
+| `stale_leases` | A converting original is held by a worker that stopped | warning |
+| `cleanup_failures` | A cleanup action failed in the last 24 h | warning |
+| `abandoned_uploads` | An upload has been idle for over a day | warning |
+| `reservations` | Uploads in progress owe more than the disk has free | critical |
+| `worker_heartbeat` | The worker hasn't reported for 5 minutes (from the watchdog) | critical |
+
+Each email says what fired, the numbers behind it, and what to do, with a pointer to this runbook. It never contains credentials, signed URLs or who uploaded what.
+
+### Setting it up
+
+Any SMTP mailbox works. For a Gmail account, create an app password: Google Account → Security → 2-Step Verification → App passwords. Create `/opt/veloraug/env/alerts.env` with mode 600, pasting the values on the server, never in chat:
+
+```text
+VELORAUG_ALERT_SMTP_HOST=smtp.gmail.com
+VELORAUG_ALERT_SMTP_PORT=587
+VELORAUG_ALERT_SMTP_USERNAME=<the sending address>
+VELORAUG_ALERT_SMTP_PASSWORD=<its app password>
+VELORAUG_ALERT_EMAIL_FROM=<the sending address>
+VELORAUG_ALERT_EMAIL_TO=<owner address>[,<another>]
+```
+
+The connection uses STARTTLS on port 587. For TLS from the start on port 465, set `VELORAUG_ALERT_SMTP_SSL=true`.
+
+Deploy, then send a test email:
+
+```bash
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_alerts test-email
+```
+
+To change the thresholds, use `VELORAUG_ALERT_DISK_WARNING_PCT`, `_DISK_CRITICAL_PCT`, `_BOOT_DISK_PCT`, `_QUEUE_AGE_HOURS`, `_STUCK_HOURS`, `_FAILED_PER_HOUR`, `_HEARTBEAT_MINUTES` and `_REPEAT_HOURS`. These are starting values: tune them once real alerts have been seen.
+
+### What it can't catch
+
+If the whole server is down, or Neon is unreachable, nothing on it can send an email. For that, use a free external check that expects a regular ping, such as healthchecks.io, or an OCI Monitoring alarm on the instance. Neither is set up yet; the owner chooses.
+
+The same rules also exist as Loki rules (`infra/monitoring/security-alerts.yaml`, group `veloraug-media`), ready for when a Loki ruler and Alertmanager are connected.

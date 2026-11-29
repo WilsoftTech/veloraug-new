@@ -688,8 +688,12 @@ class Worker:
         stream: Callable[..., subprocess.CompletedProcess] | None = None,
         policy: Policy | None = None,
         cleaner=None,
+        alerts=None,
     ) -> None:
         self.database = database
+        # app.media_alerts.Alerts, checked every minute with the capacity
+        # report. None: no alerts.
+        self.alerts = alerts
         # app.media_cleanup.Cleaner, for routine cleanup. It acts only when
         # cleanup is enabled and categories are set for it to do by itself.
         self.cleaner = cleaner
@@ -1577,12 +1581,26 @@ class Worker:
                 total_bytes=usage.total,
             )
 
+    def check_alerts(self) -> list[str]:
+        """The storage alerts, from what this worker sees. Runs even while
+        the media volume is missing: that is one of the alerts."""
+        if self.alerts is None:
+            return []
+        from app import media_alerts
+
+        facts = media_alerts.gather(self.database, self, self.alerts.settings)
+        return self.alerts.check(media_alerts.evaluate(facts, self.alerts.settings))
+
     def observe_capacity(self, stop: threading.Event) -> None:
         while not stop.is_set():
             try:
                 self.report_capacity()
             except (DatabaseUnavailable, OSError):
                 audit.event("worker.capacity_unavailable")
+            try:
+                self.check_alerts()
+            except Exception:  # never stops the capacity report
+                logger.exception("alerts not checked")
             stop.wait(60)
 
     def cycle(self, poll_seconds: float, failures: int) -> tuple[float, int]:
@@ -1684,7 +1702,15 @@ def main() -> None:
             "in 'publishing'"
         )
     from app import media_converter
+    from app.media_alerts import Alerts, AlertSettings
     from app.media_cleanup import Cleaner, CleanupSettings
+
+    alert_settings = AlertSettings()
+    alerts = Alerts(database, alert_settings, "worker")
+    logger.info(
+        "alerts by email %s",
+        "on" if alert_settings.email_ready else "off (alerts are logged only)",
+    )
 
     cleanup = CleanupSettings().policy()
     cleaner = Cleaner(
@@ -1705,6 +1731,7 @@ def main() -> None:
         stream=media_converter.stream,
         policy=settings.policy(),
         cleaner=cleaner,
+        alerts=alerts,
     )
     problem = worker.storage_problem()
     if problem is not None:
