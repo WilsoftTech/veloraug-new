@@ -8,7 +8,14 @@ the four VELORAUG_R2_* settings:
 It asks for nothing and never prints a key. It uploads two test objects under
 checks/, a small one and a 65 MB one sent in parts to Infrequent Access as
 originals are, checks their sizes and storage classes, checks that the bucket
-refuses a request without keys, then deletes both. Infrequent Access bills the
+refuses a request without keys, then deletes both.
+
+It also checks what publishing's verification relies on (Milestone 2): that
+the listing gives a small object's MD5 as its ETag, that the SHA-256 sent as
+metadata comes back, and that byte ranges of the large one read back intact.
+Run it, and see that check pass, before deploying Milestone 2. Publishing
+falls back to the size only when an ETag isn't 32 hex digits. An ETag that
+looks like an MD5 but isn't one would make every publish fail verification. Infrequent Access bills the
 65 MB object for 30 days even though it is deleted: well under a cent.
 """
 
@@ -25,7 +32,12 @@ sys.path.insert(0, str(API_DIR))
 
 from pydantic import ValidationError  # noqa: E402
 
-from app.media_publisher import R2Settings, R2Store  # noqa: E402
+from app.media_publisher import (  # noqa: E402
+    R2Settings,
+    R2Store,
+    digests,
+    sample_offsets,
+)
 
 ENV_FILE = API_DIR / ".env.r2"
 LARGE_BYTES = 65 * 1024**2
@@ -75,10 +87,32 @@ def main() -> int:
         small.write_bytes(os.urandom(1000))
         large.write_bytes(os.urandom(LARGE_BYTES))
         try:
-            store.upload(small, prefix + "small.m4s", "video/iso.segment")
+            small_md5, small_sha = digests(small)
+            store.upload(
+                small, prefix + "small.m4s", "video/iso.segment", sha256=small_sha
+            )
             results.append(("upload a small file", True, ""))
             found = store.size(prefix + "small.m4s")
             results.append(("its size matches", found == 1000, f"{found} bytes"))
+            # What publishing's verification relies on (Milestone 2).
+            size, etag = store.list(prefix).get(prefix + "small.m4s", (None, None))
+            results.append(
+                (
+                    "the listing has it, with its MD5 as ETag",
+                    size == 1000 and etag == small_md5,
+                    "ETag matches" if etag == small_md5 else f"ETag is {etag}",
+                )
+            )
+            head = store.client.head_object(
+                Bucket=settings.bucket, Key=prefix + "small.m4s"
+            )
+            results.append(
+                (
+                    "its SHA-256 is kept in metadata",
+                    head.get("Metadata", {}).get("sha256") == small_sha,
+                    "",
+                )
+            )
             store.upload(
                 large, prefix + "large", "application/octet-stream", infrequent=True
             )
@@ -88,6 +122,13 @@ def main() -> int:
             )
             cls = store.storage_class(prefix + "large")
             results.append(("it is in Infrequent Access", cls == "STANDARD_IA", cls))
+            data = large.read_bytes()
+            ranges_match = all(
+                store.read_range(prefix + "large", start, length)
+                == data[start : start + length]
+                for start, length in sample_offsets(LARGE_BYTES)
+            )
+            results.append(("ranges of it read back intact", ranges_match, ""))
             status = anonymous_status(settings, prefix + "small.m4s")
             results.append(
                 ("refused without keys", status in (400, 401, 403), f"HTTP {status}")

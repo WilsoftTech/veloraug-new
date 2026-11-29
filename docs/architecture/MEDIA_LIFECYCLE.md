@@ -14,7 +14,7 @@ The states are the same as before migration 0022. No state was added or renamed,
 | INSUFFICIENT STORAGE | `received` | `failure_code = insufficient_storage`, `attempts` unchanged |
 | VALIDATING | `checking` | under a lease |
 | TRANSCODING | `converting` | under a lease, `progress` 0–99 |
-| PUBLISHING, VERIFYING | `publishing` | under a lease. Every object is uploaded, then each is size-checked in R2 |
+| PUBLISHING, VERIFYING | `publishing` | under a lease. Local playlists are checked, every object is uploaded with its SHA-256, then verified in R2 (see "Publish verification") |
 | PUBLISHED | `ready` | `ready_at` |
 | CLEANED | `ready` | `local_cleaned_at` set |
 | CLEANUP PENDING | `ready` | `local_cleaned_at` unset: a crash came between the commit and the deletion |
@@ -63,6 +63,27 @@ Backoff is `retry_base_seconds × 2^(n−1)`, capped at `retry_max_seconds`, wit
 2. Recover expired leases, sweep missed `post-finish` hooks, and purge deleted editions.
 3. One due `removing` original, else one due `publishing` original. These free disk. After `cleanup_per_cycle` of them in a row, one conversion goes through.
 4. `claim()` the oldest due `received` original whose `size × output_ratio` fits in `free − conversion_reserve_bytes`. A larger one waits, and a smaller one may go first.
+
+## Publish verification (Milestone 2)
+
+`Publisher.publish` marks an original `ready` only once all of these checks pass. Its local files are deleted only after that commit.
+
+1. **Before anything is sent.** `hls_problems()` checks that:
+   - the master playlist names at least one quality;
+   - each quality's `index.m3u8` exists, ends with `#EXT-X-ENDLIST`, and names at least one chunk;
+   - it names only plain file names (no `/`, no `..`, no URL) that exist in its own folder.
+
+   An output folder with a symbolic link in it is refused, so a link can never upload the file it points at.
+2. **Upload.** Chunks, then each quality's playlist, then the master, as before. Every object carries `x-amz-meta-sha256`.
+3. **Remote check** (`verify_remote()`). A single `ListObjectsV2` of `movies/<item>/<original>/` must hold every object sent, at its local size. Then:
+   - **Sent in one request** (under 64 MiB: every chunk, playlist and init file): the listed ETag must equal the local MD5. R2 computes that ETag from what it stored, so a corrupt object of the right size fails.
+   - **Sent in parts** (`download.mp4` files of 64 MiB or more): a multipart ETag isn't a checksum of the content, so it is never used. Six 1 MiB ranges are read back instead, spread from the start to the end, and compared with the local file. This is a sample, not a full check. It catches truncation and misplaced or corrupt parts, but not a single changed byte between samples.
+   - **An ETag that isn't 32 hex digits** is counted as "size only" and logged.
+   - **Objects under the folder that weren't sent** (left from an earlier attempt) are counted and logged. They don't fail the publish.
+
+A failed check raises `PublishError`. The worker records `failure_code = verification_failed` and retries with backoff, re-uploading everything. After `publish_attempts` tries the original is `failed`, and its files are kept. The log line `original … verified in R2: N by MD5, N by read-back, N by size only` gives the counts for each publish.
+
+**Before deploying,** run `scripts/check_r2.py` against the production bucket. It confirms that R2 gives an MD5 ETag for a single-request upload, keeps the SHA-256 metadata, and serves byte ranges.
 
 ## History
 
