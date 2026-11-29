@@ -173,6 +173,10 @@ services:
         required: true
       - path: /opt/veloraug/env/r2.env
         required: true
+      # VELORAUG_ALERT_*: SMTP for storage alerts. Without it alerts are only
+      # logged. See docs/operations/MEDIA_STORAGE_RUNBOOK.md.
+      - path: /opt/veloraug/env/alerts.env
+        required: false
     volumes:
       - /opt/veloraug/uploads:/srv/uploads
       - /opt/veloraug/output:/srv/output
@@ -185,6 +189,28 @@ services:
     logging: *logging
     # Leaves one core's worth for the API while a film converts.
     cpus: 3
+
+  # Emails the owner if the media worker stops reporting: the worker can't
+  # report its own death. No media folders, no ports, no R2 keys: only the
+  # media role, to read the worker's heartbeat, and the SMTP settings.
+  media-watchdog:
+    image: veloraug-api:prod
+    command: ["python", "-m", "app.media_alerts", "watchdog"]
+    user: "1000:1000"
+    env_file:
+      - path: /opt/veloraug/env/media.env
+        required: true
+      - path: /opt/veloraug/env/alerts.env
+        required: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    networks: [uploads]
+    restart: always
+    logging: *logging
+    depends_on:
+      - media-hooks
 
   audit-exporter:
     profiles: [security-audit]

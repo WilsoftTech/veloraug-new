@@ -34,6 +34,7 @@ def main(port: int) -> None:
         "VeloraAdminRoleChanged": ("admin.role_added", 1),
         "VeloraGrantBurst": ("grant.playback_issued", 301),
         "VeloraPaymentMismatch": ("payment.rejected", 1),
+        "VeloraMediaVolumeMissing": ("worker.storage_unavailable", 1),
     }
     for name in expressions:
         assert not firing(name), name
@@ -58,7 +59,7 @@ def main(port: int) -> None:
         pass
     for _ in range(20):
         if all(firing(name) for name in fixtures):
-            print("Synthetic role, grant and payment alerts fired in Loki.")
+            print("Synthetic role, grant, payment and media alerts fired in Loki.")
             return
         time.sleep(1)
     raise RuntimeError("Expected synthetic alerts did not fire")

@@ -90,7 +90,8 @@ Each container gets only the files it needs. Every value is production's own: ne
 | File | Read by | What goes in it |
 | --- | --- | --- |
 | `api.env` | `api` | As [`services/api/.env.example`](../services/api/.env.example), with production values: `VELORAUG_ALLOWED_ORIGINS=["https://app.veloraug.com"]`, the default branch's Neon Auth URL and client IDs, `veloraug_app`'s and `veloraug_editor`'s pooled connections to the default branch, the production signing key, `VELORAUG_MEDIA_GATEWAY_URL=https://media.veloraug.com`, `VELORAUG_PUBLIC_API_URL=https://api.veloraug.com`, and `VELORAUG_PASSES_REQUIRED`: `true` for the paid service, `false` only for an approved free pilot. Production refuses to start without it. `VELORAUG_ENVIRONMENT=production` is set by the Compose file |
-| `media.env` | `media-hooks`, `media-worker` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch |
+| `media.env` | `media-hooks`, `media-worker`, `media-watchdog` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch. Also the optional `VELORAUG_MEDIA_*` worker, admission and cleanup settings in [the runbook](../docs/operations/MEDIA_STORAGE_RUNBOOK.md) |
+| `alerts.env` (optional) | `media-worker`, `media-watchdog` | `VELORAUG_ALERT_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USERNAME`, `_SMTP_PASSWORD`, `_EMAIL_FROM` and `_EMAIL_TO`, for storage alerts by email. Without it, alerts are only logged |
 | `r2.env` | `media-worker` | `VELORAUG_R2_ENDPOINT`, `VELORAUG_R2_BUCKET=veloraug`, and a key pair that can write that bucket only |
 | `tunnel.env` | `cloudflared` | `TUNNEL_TOKEN=`, from the tunnel's page in the Cloudflare dashboard |
 

@@ -21,9 +21,14 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > Procedure: [MEDIA_STORAGE_RUNBOOK.md](../operations/MEDIA_STORAGE_RUNBOOK.md).
 >
+> **Milestone 5** is on branch `feat/media-lifecycle-m5`, stacked on Milestone 4, and not deployed. It does Phase 6 and fixes A08-1:
+> - the worker checks 13 storage and transcoding rules every minute and emails the owner over SMTP, starting, reminding every 6 hours and clearing, with state kept in `media_alerts` (migration 0025);
+> - a `media-watchdog` container emails if the worker goes silent;
+> - the same rules are added to the Loki rule file.
+>
 > Still open:
 > - Phase 1 item 6 (safer deploys).
-> - Phases 2, 6, 7 and 8.
+> - Phases 2, 7 and 8.
 
 The phases are ordered by what they do:
 
