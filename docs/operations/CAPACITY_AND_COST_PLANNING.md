@@ -7,7 +7,7 @@ Every number below is marked as one of:
 - **[assumed]**, a planning figure;
 - **[price]**, a published list price, checked on the date given. Prices change: check the live pages before committing money.
 
-Dated 29 November 2026.
+Dated 29 November 2026; conversion and publishing figures updated 30 November 2026 from [FFMPEG_BENCHMARKS.md](FFMPEG_BENCHMARKS.md).
 
 ## 1. What a film costs to keep and to make
 
@@ -20,14 +20,15 @@ Dated 29 November 2026.
 | `download.mp4` files | about the same as HLS again | [measured] audit §9. Downloads are kept in every quality, by the owner's choice |
 | **Kept in R2 per film** | **≈2.7× the original ≈ 3.6 GB per average film** | [measured] |
 | R2 objects per film | ≈1,400 (one publish: 1,366 objects) | [measured] worker log, audit §7 |
-| Conversion speed | 0.78 s per second of film: 1080p source, 3 qualities, 3 cores | [measured] **one sample only**, audit A07-1 |
-| Publishing | ≈8 min for 2.77 GB / 1,366 objects | [measured] one sample |
-| Films ready per day | 1.27 per hour over 48 h, about 30 a day; 13–30 on bulk days | [measured] audit A07-1 |
+| Conversion speed | Median 0.77 s per second of film for a 1080p source with 3 qualities (18 films); 0.49 with 2 qualities (22); 0.25 for a 720p source (10). 3 cores, `veryfast` | [measured] production worker log, 50 films, 28–30 Nov 2026 |
+| Publishing | Median 7.4 min per film (937 objects), p90 14.7 min: ≈384 ms per object, one at a time. PR #41 sends 8 at once | [measured] same 50 films. Not yet measured with #41 |
+| Films ready per day | 1.27 per hour over 48 h, about 30 a day; 13–30 on bulk days. 29.4 a day over 28–30 Nov, with the worker converting 57% of the time, publishing 18% and waiting the rest | [measured] audit A07-1; worker log |
+| End to end | Median 0.66 s per second of film: 31.5 min for a 45-minute episode, 53 min for an average 80-minute film | [measured] same 50 films |
 | Converter resources | about 3 cores at 298–340% CPU; 480–549 MiB RAM | [measured] audit §7 and the brief |
 | Peak local workspace per film | 3.0–4.1× its source: ≈5.5 GB average, ≈8.4 GB p90, ≈15.5 GB largest | [measured] audit §9 |
-| **Planning throughput, one worker** | **24 films a day** (about 32 GB of originals) | [assumed] midway between the computed 20 and the measured 30 |
+| **Planning throughput, one worker** | **24 films a day** (about 32 GB of originals) | [assumed] 80-minute films at the measured 0.66 s per second would give 27 a day with no idle time; 24 keeps a margin |
 
-The bottleneck is CPU for x264 on 3 of the host's 4 cores. RAM and disk I/O aren't limits (audit A07-1). The FFmpeg benchmarks in the brief's Phase 7 haven't been run yet. Until they are, throughput rests on one timed conversion and 48 hours of history.
+The bottleneck is CPU for x264 on 3 of the host's 4 cores, then publishing. RAM and disk I/O aren't limits (audit A07-1). The Phase 7 benchmarks ([FFMPEG_BENCHMARKS.md](FFMPEG_BENCHMARKS.md)) found that `veryfast` remains the right preset, and that two changes could raise throughput: parallel uploads (PR #41) and limiting x264 to 3 threads (21% faster on x86, not yet checked on ARM). Together they might take a 45-minute episode from 31.5 to about 20 minutes: an estimate, not a measurement.
 
 ## 2. Prices used
 
@@ -83,7 +84,7 @@ The media volume has 492 GiB usable [measured].
 
 ### CPU
 
-One worker gives about 24 films a day [assumed]. A second conversion on this 4-core host wouldn't add throughput: both would share the same 3 cores and take the API's (audit A07-1). Leases from Milestone 1 make a second worker *machine* safe.
+One worker gives about 24 films a day [assumed]. Two conversions at once on the same 3 cores gave 20–26% more throughput in the benchmarks, but probably for the same reason as the thread limit: x264 starts more threads than 3 cores can use. Try the thread limit first; it costs no memory or workspace (FFMPEG_BENCHMARKS.md). Leases from Milestone 1 make a second worker *machine* safe.
 
 ### RAM
 
@@ -131,7 +132,7 @@ To close the gap for unpublished uploads, either keep queued originals in R2 (Ph
 
 ## 8. What would make these numbers better
 
-1. **Run the Phase 7 FFmpeg benchmarks** on 10 real VJ films: wall-clock time, frames per second, CPU, peak memory and output size, per preset. Then replace the conversion speed and the planning throughput in section 1.
+1. ~~Run the Phase 7 FFmpeg benchmarks.~~ Done 30 Nov 2026: [FFMPEG_BENCHMARKS.md](FFMPEG_BENCHMARKS.md). Still to measure: `-threads 3` on the ARM host, and publish times on production after #41.
 2. **Count the R2 bucket's objects and bytes** once, to replace the 0.45 TB estimate. `python -m app.media_reconcile` prints both, and the share that is published films ([runbook §9](MEDIA_STORAGE_RUNBOOK.md)).
 3. **Read the OCI invoice** for block storage, to replace section 2's figure.
 4. **After a month of Milestone 6,** take the real trend from `media_capacity_history`, and arrivals and completions from `media_original_events`.
