@@ -8,6 +8,8 @@ without one: see tests/db_support.py.
 
 import hashlib
 import os
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -581,3 +583,101 @@ def test_a_file_that_cant_be_deleted_keeps_its_original_removing(
     (uploads / str(original_id)).rmdir()
     publisher.remove(original_id)
     assert state_of(owner_url, original_id)[0] == "removed"
+
+
+class SlowBucket(FakeBucket):
+    """A FakeBucket whose uploads take a moment, and which notes how many
+    were under way at once, overall and for large files."""
+
+    def __init__(self, fail_on: str | None = None, **options):
+        super().__init__(**options)
+        self.lock = threading.Lock()
+        self.now = self.most = self.large_now = self.large_most = 0
+        self.fail_on = fail_on
+
+    def upload(self, path, key, content_type, **options):
+        large = Path(path).stat().st_size >= self.multipart_threshold
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            if large:
+                self.large_now += 1
+                self.large_most = max(self.large_most, self.large_now)
+        try:
+            time.sleep(0.02)
+            if self.fail_on and key.endswith(self.fail_on):
+                raise ConnectionError("R2 hung up")
+            super().upload(path, key, content_type, **options)
+        finally:
+            with self.lock:
+                self.now -= 1
+                if large:
+                    self.large_now -= 1
+
+
+@needs_database
+def test_files_go_up_several_at_a_time_with_playlists_after_them(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    # download.mp4, 4000 bytes, counts as large here: it goes up in parts.
+    bucket = SlowBucket(multipart_threshold=2000)
+    heard = []
+
+    Publisher(media_database, bucket, uploads, output, upload_workers=4).publish(
+        original_id, on_progress=heard.append
+    )
+
+    assert 1 < bucket.most <= 4
+    assert bucket.large_most == 1
+    prefix = f"movies/{movie}/{original_id}"
+    keys = bucket.order
+    assert len(keys) == 2 * 6 + 1
+    assert all(k.endswith("download.mp4") for k in keys[:2])
+    playlists = [i for i, k in enumerate(keys) if k.endswith("index.m3u8")]
+    others = [i for i, k in enumerate(keys[:-1]) if not k.endswith("index.m3u8")]
+    assert max(others) < min(playlists)
+    assert keys[-1] == f"{prefix}/master.m3u8"
+    # Every object checked against what R2 stored, as before.
+    assert state_of(owner_url, original_id) == ("ready", None)
+    assert len(heard) == 2 * 6 + 1 and heard == sorted(heard)
+
+
+@needs_database
+def test_one_upload_worker_sends_one_file_at_a_time(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    bucket = SlowBucket()
+
+    Publisher(media_database, bucket, uploads, output, upload_workers=1).publish(
+        original_id
+    )
+
+    assert bucket.most == 1
+    assert state_of(owner_url, original_id) == ("ready", None)
+
+
+@needs_database
+def test_a_failed_upload_stops_the_rest_and_sends_no_playlist(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    bucket = SlowBucket(fail_on="360p/seg_00001.m4s")
+
+    with pytest.raises(ConnectionError):
+        Publisher(media_database, bucket, uploads, output, upload_workers=2).publish(
+            original_id
+        )
+
+    assert not any(k.endswith(".m3u8") for k in bucket.objects)
+    # Not every chunk was started: the rest were called off.
+    assert len(bucket.objects) < 2 * 5 - 1
+    assert state_of(owner_url, original_id)[0] == "publishing"
+    assert (output / str(original_id) / "master.m3u8").exists()

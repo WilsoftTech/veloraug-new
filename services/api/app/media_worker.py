@@ -59,6 +59,8 @@ from app import audit
 from app.db import Database, DatabaseUnavailable
 from app.media_hooks import MediaSettings
 from app.media_publisher import (
+    MAX_CONNECTIONS,
+    UPLOAD_WORKERS,
     Publisher,
     PublishError,
     R2Settings,
@@ -1682,6 +1684,8 @@ class WorkerSettings(MediaSettings):
     lease_seconds: int = Field(300, ge=60, le=3600)
     conversion_attempts: int = Field(4, ge=1, le=20)
     publish_attempts: int = Field(6, ge=1, le=50)
+    # Files sent to R2 at once while publishing. 1 sends one at a time.
+    upload_workers: int = Field(UPLOAD_WORKERS, ge=1, le=MAX_CONNECTIONS)
     retry_base_seconds: int = Field(RETRY_SECONDS, ge=1, le=3600)
     retry_max_seconds: int = Field(3600, ge=60, le=86400)
     storage_retry_seconds: int = Field(300, ge=30, le=86400)
@@ -1727,7 +1731,13 @@ def main() -> None:
     publisher = None
     if r2.configured:
         store = R2Store(r2)
-        publisher = Publisher(database, store, settings.upload_dir, settings.output_dir)
+        publisher = Publisher(
+            database,
+            store,
+            settings.upload_dir,
+            settings.output_dir,
+            upload_workers=settings.upload_workers,
+        )
         logger.info("media worker started, publishing to R2 bucket %s", r2.bucket)
     else:
         logger.info(

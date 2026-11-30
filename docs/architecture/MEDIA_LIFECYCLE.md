@@ -101,6 +101,7 @@ All are `VELORAUG_MEDIA_*` environment variables in `media.env`, read by `Worker
 | `LEASE_SECONDS` | 300 | 60–3600 |
 | `CONVERSION_ATTEMPTS` | 4 | Transient failures before `failed` |
 | `PUBLISH_ATTEMPTS` | 6 | Was 3, in memory |
+| `UPLOAD_WORKERS` | 8 | Files sent to R2 at once while publishing, 1–32. Large files (`download.mp4`) still go one at a time, each in 4 parts. `1` sends everything one at a time, as before December 2026 |
 | `RETRY_BASE_SECONDS` / `RETRY_MAX_SECONDS` | 60 / 3600 | |
 | `STORAGE_RETRY_SECONDS` | 300 | Wait after running out of disk |
 | `OUTPUT_RATIO` | 3.5 | Measured 2.0–3.1× (audit §4.3) |

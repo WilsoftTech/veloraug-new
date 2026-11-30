@@ -2,7 +2,9 @@
 
 The media worker calls this once an original is converted and 'publishing'.
 Every chunk is uploaded first, then each quality's playlist, then the master
-playlist, so no playlist ever names a file that isn't there yet. Only once
+playlist, so no playlist ever names a file that isn't there yet. Chunks and
+playlists go up UPLOAD_WORKERS at a time; large files, which go up in parts
+already, one at a time; the master playlist last, alone. Only once
 publication is verified is the original marked 'ready', and only then are
 the local copies deleted. See "R2" in docs/step-07a-uploads-plan.md.
 
@@ -43,6 +45,7 @@ import re
 import shutil
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -63,6 +66,14 @@ CONTENT_TYPES = {
 }
 # Every path includes the original's ID, so a published file never changes.
 IMMUTABLE = "max-age=31536000, immutable"
+# Chunks sent to R2 at once. One at a time, a film's 900-1,400 objects took a
+# median 7.4 minutes in production (50 films, 28-30 Nov 2026), about 0.38 s
+# each: mostly waiting for each answer, not bandwidth. 1 sends one at a time,
+# as before. VELORAUG_MEDIA_UPLOAD_WORKERS sets it.
+UPLOAD_WORKERS = 8
+# The client's connections: room for the most upload workers allowed, or for
+# one large file's parts while the checks read ranges.
+MAX_CONNECTIONS = 32
 
 
 class PublishError(Exception):
@@ -218,6 +229,8 @@ class R2Store:
                 retries={"max_attempts": 5, "mode": "standard"},
                 connect_timeout=10,
                 read_timeout=120,
+                # The default 10 is fewer than the upload workers can use.
+                max_pool_connections=MAX_CONNECTIONS,
             ),
         )
         # Originals up to 50 GB go up in 64 MB parts, 4 at a time.
@@ -464,12 +477,18 @@ def verify_remote(store: Store, prefix: str, sent: dict[str, Sent]) -> Verificat
 
 class Publisher:
     def __init__(
-        self, database: Database, store: Store, upload_dir: Path, output_dir: Path
+        self,
+        database: Database,
+        store: Store,
+        upload_dir: Path,
+        output_dir: Path,
+        upload_workers: int = UPLOAD_WORKERS,
     ) -> None:
         self.database = database
         self.store = store
         self.upload_dir = upload_dir
         self.output_dir = output_dir
+        self.upload_workers = upload_workers
 
     def _item(self, original_id: uuid.UUID) -> uuid.UUID:
         """The item the original belongs to. Its R2 folder is still called
@@ -505,32 +524,63 @@ class Publisher:
         sent: dict[str, Sent] = {}
         total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file()) or 1
 
-        def send(path: Path, key: str, content_type: str, **options) -> None:
+        def upload(path: Path, key: str) -> Sent:
+            # In a pool thread: hashing and sending only. What was sent is
+            # recorded, and progress reported, by the calling thread.
             md5, sha256 = digests(path)
-            self.store.upload(path, key, content_type, sha256=sha256, **options)
-            sent[key] = Sent(path, path.stat().st_size, md5, sha256)
+            self.store.upload(
+                path,
+                key,
+                CONTENT_TYPES[path.suffix],
+                sha256=sha256,
+                cache_control=IMMUTABLE,
+            )
+            return Sent(path, path.stat().st_size, md5, sha256)
+
+        def record(key: str, result: Sent) -> None:
+            sent[key] = result
             if on_progress is not None:
                 done = sum(s.size for s in sent.values())
                 on_progress(min(99, done * 100 // total))
 
+        def send_all(files: list[tuple[Path, str]], workers: int) -> None:
+            """Sends the files, `workers` at a time. Each is recorded as it
+            finishes. The first failure stops what hasn't started, waits
+            for what has, and is raised."""
+            if workers <= 1 or len(files) <= 1:
+                for path, key in files:
+                    record(key, upload(path, key))
+                return
+            with ThreadPoolExecutor(
+                max_workers=workers, thread_name_prefix="r2-upload"
+            ) as pool:
+                pending = {pool.submit(upload, path, key): key for path, key in files}
+                try:
+                    for future in as_completed(pending):
+                        record(pending[future], future.result())
+                except BaseException:
+                    pool.shutdown(wait=True, cancel_futures=True)
+                    raise
+
+        chunks, large, playlists = [], [], []
         for quality in qualities:
             folder = out / quality.name
-            files = sorted(
-                p for p in folder.iterdir() if p.is_file() and p.name != "index.m3u8"
-            )
-            for path in [*files, folder / "index.m3u8"]:
-                send(
-                    path,
-                    f"{prefix}/{quality.name}/{path.name}",
-                    CONTENT_TYPES[path.suffix],
-                    cache_control=IMMUTABLE,
-                )
-        send(
-            out / "master.m3u8",
-            f"{prefix}/master.m3u8",
-            CONTENT_TYPES[".m3u8"],
-            cache_control=IMMUTABLE,
-        )
+            for path in sorted(p for p in folder.iterdir() if p.is_file()):
+                entry = (path, f"{prefix}/{quality.name}/{path.name}")
+                if path.name == "index.m3u8":
+                    playlists.append(entry)
+                elif path.stat().st_size >= self.store.multipart_threshold:
+                    large.append(entry)
+                else:
+                    chunks.append(entry)
+        # A large file, such as download.mp4, already goes up in parts, 4 at
+        # a time, each held in memory: so one such file at a time.
+        send_all(large, 1)
+        send_all(chunks, self.upload_workers)
+        # Each playlist only once every file it names is there, and the
+        # master last of all.
+        send_all(playlists, self.upload_workers)
+        send_all([(out / "master.m3u8", f"{prefix}/master.m3u8")], 1)
         # Since 19 November 2026 the original isn't sent: the owner keeps
         # their own copy, and 1080p is close enough to convert again from.
 
