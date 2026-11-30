@@ -213,3 +213,35 @@ What admins can do. Each action is confirmed in the app, checked again on the se
 - **Delete selected:** asks the worker to clean the chosen *eligible* categories. It needs `DELETE` typed. The worker does it within a minute, re-checking every file, **only if `VELORAUG_MEDIA_CLEANUP_ENABLED=true` on the server**. Otherwise the request shows as Refused. Review categories (orphans, unknown files, idle uploads) can't be chosen here: use section 4.
 
 The API never sees the media folders: everything on the dashboard comes from what the worker writes to Neon (migration 0026).
+
+## 9. Compare the database with R2 (read-only)
+
+`app.media_reconcile` checks every published film against the bucket itself, and accounts for everything else in it. It only lists the bucket and reads playlists: it never writes or deletes, in R2 or the database. It prints IDs, never keys or addresses.
+
+```bash
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_reconcile             # summary
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_reconcile --entries   # every finding
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_reconcile --item <id> # one film or episode
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_reconcile --json
+```
+
+It lists the whole bucket, which takes about a minute per 50,000 objects: about 4 minutes for 150 films. Listing and reading cost R2 Class A and B operations, well inside the free allowance.
+
+| Finding | Meaning | What to do |
+| --- | --- | --- |
+| `ready_missing` | **Problem.** Published, but nothing in R2 | Upload the film again ([TRANSCODING_RECOVERY.md](TRANSCODING_RECOVERY.md), "Uploading a film again") |
+| `ready_broken` | **Problem.** A playlist is missing or unfinished, a file it names is missing or empty, or its qualities differ from the database | The same. The film doesn't play, or not in every quality |
+| `ready_no_download` | A quality has no `download.mp4` | `python -m app.download_files --list`, then without `--list`: it makes them from the chunks |
+| `ready_bytes_differ` | The bytes streamed differ from `media_renditions` | Look at the film. Playback isn't affected if it isn't also broken |
+| `ready_extra` | Files under a published film that no playlist names | Left by an earlier publish attempt. Cost only |
+| `not_ready` | Files of an original that isn't ready | Publishing or removing: wait. Failed: removed if the film is discarded. Removed or refused: shouldn't happen, report it |
+| `unknown` | A folder under `movies/` with no such original, or under another item | Usually after a database restore. **Don't delete** until it is explained: it may be the only copy of a film |
+| `legacy_original` | An original kept under `originals/`, from before 19 Nov 2026 | Deleting them is a separate owner decision |
+| `other` | Outside `movies/` and `originals/` | For example `checks/`, from `check_r2.py` |
+
+The exit status is 1 when a published film has a problem, and 0 otherwise. A film whose state changes during the run, such as one published or deleted meanwhile, is left out, and the summary says how many were.
+
+Run it:
+- after a database restore ([MEDIA_BACKUP_AND_RECOVERY.md](MEDIA_BACKUP_AND_RECOVERY.md));
+- after any mistake with the bucket or its keys;
+- once a month, as a routine check, and to measure what R2 holds.

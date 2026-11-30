@@ -58,7 +58,7 @@ Delete old backup branches only once the work they protect has been checked. A b
    ops report
    ```
 
-5. **Reconcile the media,** as in the next section.
+5. **Reconcile the media:** run `python -m app.media_reconcile --entries` in the worker container ([runbook §9](MEDIA_STORAGE_RUNBOOK.md)). Its `unknown`, `ready_missing` and `ready_broken` findings are the cases in the next section.
 
 ### After a database restore
 
@@ -87,7 +87,7 @@ R2's own redundancy doesn't help against any of these. There is no second copy.
 
 Upload it again from the owner's copy, with a new upload key for the same film or episode. It is converted and published as new, and takes over from the old record. See TRANSCODING_RECOVERY.md, "Uploading a film again".
 
-To find which films are affected after a bucket mistake, compare `media_renditions` with a listing of the bucket. `scripts/check_r2.py` checks the bucket's behaviour, not its contents, so this comparison needs a new script. It isn't written yet.
+To find which films are affected after a bucket mistake, run `python -m app.media_reconcile --entries` in the worker container ([runbook §9](MEDIA_STORAGE_RUNBOOK.md)). It lists every published film that is missing or broken in R2. It is read-only.
 
 ### Protecting them better: options, none set up
 
@@ -160,4 +160,4 @@ None has been done. Each should be done once before relying on this document, th
 2. **Published films have no second copy,** and the originals are deleted. The owner's copy is the only backup, and it is unchecked.
 3. **The database's point-in-time history is 6 hours.** Backup branches before risky work make up for it in part.
 4. **No restore has been rehearsed.**
-5. **No script compares the database with the bucket.** It would be needed after a bucket mistake or a database restore.
+5. ~~No script compares the database with the bucket.~~ Done: `app.media_reconcile` ([runbook §9](MEDIA_STORAGE_RUNBOOK.md)).
