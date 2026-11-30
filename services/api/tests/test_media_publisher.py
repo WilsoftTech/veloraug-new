@@ -251,6 +251,56 @@ def test_the_r2_store_sets_types_cache_and_infrequent_access(monkeypatch, tmp_pa
     assert store.client.meta.endpoint_url == "https://abc123.r2.cloudflarestorage.com"
 
 
+def test_r2_deletes_only_inside_one_originals_folder(monkeypatch):
+    store = R2Store(
+        R2Settings(
+            endpoint="https://abc123.r2.cloudflarestorage.com",
+            bucket="veloraug-dev",
+            access_key_id="id",
+            secret_access_key="secret",
+        )
+    )
+    listed, deleted = [], []
+
+    class Pages:
+        def paginate(self, Bucket, Prefix):
+            listed.append(Prefix)
+            return [{"Contents": [{"Key": Prefix + "x"}]}]
+
+    monkeypatch.setattr(store.client, "get_paginator", lambda name: Pages())
+    monkeypatch.setattr(
+        store.client, "delete_objects", lambda **kwargs: deleted.append(kwargs)
+    )
+    item, original = uuid.uuid4(), uuid.uuid4()
+    allowed = [
+        f"movies/{item}/{original}/",
+        f"originals/{original}",
+        f"checks/{uuid.uuid4()}/",
+    ]
+    for prefix in allowed:
+        assert store.delete_prefix(prefix) == 1
+
+    refused = [
+        "",
+        "movies/",
+        f"movies/{item}/",
+        f"movies/{item}/{original}",  # no slash: would reach <original>abc
+        f"movies/{item}/../{original}/",
+        f"movies/{item}/{original}/360p/",
+        f"movies/{item}/{str(original).upper()}/",
+        "originals/",
+        f"originals/{original}/../",
+        "checks/",
+        None,
+    ]
+    for prefix in refused:
+        with pytest.raises(ValueError):
+            store.delete_prefix(prefix)
+    # Nothing outside the allowed folders was even listed.
+    assert listed == allowed
+    assert len(deleted) == 3
+
+
 # --- On a real Postgres ------------------------------------------------------
 
 

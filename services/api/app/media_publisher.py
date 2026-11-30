@@ -80,6 +80,23 @@ class PublishError(Exception):
     """Publishing can't finish. The message is shown to the owner."""
 
 
+_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+# The only folders anything here deletes from R2: one original's published
+# files, a file left under originals/ from before 19 November 2026, and
+# check_r2.py's own test folder. Each is named by IDs alone.
+_DELETABLE = re.compile(rf"movies/{_ID}/{_ID}/|originals/{_ID}|checks/{_ID}/")
+
+
+def deletable(prefix: str) -> str:
+    """The prefix, if deleting everything under it can only reach one
+    original's or one check's objects. Anything else raises, so a bug that
+    builds an empty, shortened or unexpected prefix can never empty the
+    bucket or another film's folder."""
+    if not isinstance(prefix, str) or not _DELETABLE.fullmatch(prefix):
+        raise ValueError("Refusing to delete from R2 outside one original's folder.")
+    return prefix
+
+
 def remove_tree(path: Path, *, strict: bool = False) -> bool:
     """Deletes one original's output folder. True when it is gone.
 
@@ -303,6 +320,7 @@ class R2Store:
         return head.get("StorageClass", "STANDARD")
 
     def delete_prefix(self, prefix: str) -> int:
+        deletable(prefix)
         deleted = 0
         pages = self.client.get_paginator("list_objects_v2").paginate(
             Bucket=self.bucket, Prefix=prefix
