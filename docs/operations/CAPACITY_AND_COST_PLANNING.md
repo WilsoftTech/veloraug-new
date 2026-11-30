@@ -118,6 +118,8 @@ With originals deleted once published, Stages G and H of [the rollout](PRODUCTIO
 
 ## 7. Recovery and backup
 
+The procedures are in [MEDIA_BACKUP_AND_RECOVERY.md](MEDIA_BACKUP_AND_RECOVERY.md).
+
 | What | Where | If lost |
 | --- | --- | --- |
 | Published films | R2 | R2 keeps its own redundancy. No second copy exists |

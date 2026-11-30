@@ -32,7 +32,7 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 > - Phase 1 item 6 (safer deploys).
 > - Phases 2 and 8, and the FFmpeg benchmarks.
 >
-> How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md).
+> How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md). Recovering failed conversions is in [TRANSCODING_RECOVERY.md](../operations/TRANSCODING_RECOVERY.md), and backups and restores in [MEDIA_BACKUP_AND_RECOVERY.md](../operations/MEDIA_BACKUP_AND_RECOVERY.md).
 
 The phases are ordered by what they do:
 

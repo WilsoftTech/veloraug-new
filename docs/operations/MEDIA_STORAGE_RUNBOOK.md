@@ -1,6 +1,6 @@
 # Media storage runbook
 
-For whoever runs the production server. To deploy the media-lifecycle work in the first place, see [PRODUCTION_ROLLOUT.md](PRODUCTION_ROLLOUT.md). It covers checking storage, recovering failed films, pausing uploads, and cleaning up local media. Design: [STORAGE_ARCHITECTURE.md](../architecture/STORAGE_ARCHITECTURE.md) and [MEDIA_LIFECYCLE.md](../architecture/MEDIA_LIFECYCLE.md).
+For whoever runs the production server. To deploy the media-lifecycle work in the first place, see [PRODUCTION_ROLLOUT.md](PRODUCTION_ROLLOUT.md). It covers checking storage, recovering failed films, pausing uploads, and cleaning up local media. Design: [STORAGE_ARCHITECTURE.md](../architecture/STORAGE_ARCHITECTURE.md) and [MEDIA_LIFECYCLE.md](../architecture/MEDIA_LIFECYCLE.md). A failed or stuck conversion: [TRANSCODING_RECOVERY.md](TRANSCODING_RECOVERY.md). Lost data and restores: [MEDIA_BACKUP_AND_RECOVERY.md](MEDIA_BACKUP_AND_RECOVERY.md).
 
 Every command runs as `ubuntu` from `/opt/veloraug/repo`. The `media_ops` commands run inside the worker container, so credentials never leave it:
 

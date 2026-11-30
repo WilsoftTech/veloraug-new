@@ -32,6 +32,8 @@ uploading ──post-finish──▶ received ──claim (fits disk, due)──
 
 ## Failure codes
 
+What to do about each one: [TRANSCODING_RECOVERY.md](../operations/TRANSCODING_RECOVERY.md).
+
 `failure_code` is a stable name for alerts and the dashboard. `reason` stays the sentence the owner reads.
 
 | Code | Meaning | What happens |
