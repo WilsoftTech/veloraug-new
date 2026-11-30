@@ -132,6 +132,6 @@ To close the gap for unpublished uploads, either keep queued originals in R2 (Ph
 ## 8. What would make these numbers better
 
 1. **Run the Phase 7 FFmpeg benchmarks** on 10 real VJ films: wall-clock time, frames per second, CPU, peak memory and output size, per preset. Then replace the conversion speed and the planning throughput in section 1.
-2. **Count the R2 bucket's objects and bytes** once, to replace the 0.45 TB estimate.
+2. **Count the R2 bucket's objects and bytes** once, to replace the 0.45 TB estimate. `python -m app.media_reconcile` prints both, and the share that is published films ([runbook §9](MEDIA_STORAGE_RUNBOOK.md)).
 3. **Read the OCI invoice** for block storage, to replace section 2's figure.
 4. **After a month of Milestone 6,** take the real trend from `media_capacity_history`, and arrivals and completions from `media_original_events`.

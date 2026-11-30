@@ -317,7 +317,12 @@ _STREAM = re.compile(r"#EXT-X-STREAM-INF:(?P<attrs>.*)")
 
 def read_master(path: Path) -> list[Quality]:
     """The qualities a master playlist lists, from FFmpeg's own figures."""
-    lines = path.read_text(encoding="utf-8").splitlines()
+    return parse_master(path.read_text(encoding="utf-8"))
+
+
+def parse_master(text: str) -> list[Quality]:
+    """The qualities in a master playlist's text."""
+    lines = text.splitlines()
     qualities = []
     for index, line in enumerate(lines):
         match = _STREAM.match(line)
