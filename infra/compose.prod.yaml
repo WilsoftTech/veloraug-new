@@ -55,6 +55,10 @@ services:
     build:
       context: ../services/api
     image: veloraug-api:prod
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m"]
     command:
       - python
       - -m
@@ -107,6 +111,9 @@ services:
     # tusd's own user. The media worker runs as the same IDs, so it can read
     # and delete what tusd writes. /opt/veloraug/uploads belongs to 1000:1000.
     user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     command:
       - -hooks-http=http://media-hooks:8000/tusd
       - -hooks-http-forward-headers=Authorization
@@ -168,6 +175,15 @@ services:
       dockerfile: Dockerfile.worker
     image: veloraug-media-worker:prod
     user: "1000:1000"
+    # Locked down like the converter: it writes only to the media folders
+    # and /tmp. 2 GB covers a large file's 4 parts of 64 MB in memory, the
+    # upload threads, and the checks' read-backs.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    pids_limit: 256
+    tmpfs: ["/tmp:size=256m"]
     env_file:
       - path: /opt/veloraug/env/media.env
         required: true
