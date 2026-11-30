@@ -19,6 +19,7 @@ The PRs are stacked, so merge them in this order. When one is merged and its bra
 | F | none | Approved cleanup, one category at a time | none | **yes** |
 | M | #36 Milestone 5, #37 Milestone 6 | Email alerts, watchdog, Admin → Storage | 0025, 0026 | no |
 | G, H | not planned | Originals deleted once published (owner, 29 Nov 2026); queued originals in R2 not planned | none | n/a |
+| S | #43 | R2 deletion limited to one original's folder; worker, hooks and tusd containers locked down | none | no |
 | I | none | Routine automation: enforce admission, volume marker, automatic cleanup | none | settings only |
 
 The brief put monitoring first, as Stage A. Here monitoring is Stage M, after D, because the alerts and dashboard read tables that 0022–0024 create. Stage A covers the read-only part that can happen now. Stage M can follow D straight away. It doesn't wait for E or F.
@@ -347,6 +348,32 @@ Then open **Admin → Storage** in the web app. It should match `df -h /mnt` and
 - The watchdog's alert and its clearance arrive.
 - The dashboard numbers match the server.
 - A non-admin account gets "This account isn't an admin."
+
+## Stage S: security hardening (#43, no migration)
+
+Can follow Stage B. It needs only the code and the compose file: [MEDIA_SECURITY_REVIEW.md](../audits/MEDIA_SECURITY_REVIEW.md), S1 and S2.
+
+**Deploy:** the normal code deploy, at a quiet moment. It recreates `media-worker`, `media-hooks` and `tusd-storage` with their new settings:
+- **The worker** restarts. A film being converted is picked up again once its lease runs out.
+- **Uploads** stop for the few seconds `media-hooks` and `tusd-storage` take to restart. Browsers resume them by themselves.
+
+**Check:**
+
+```bash
+docker compose -f infra/compose.prod.yaml ps media-worker media-hooks tusd-storage
+docker inspect --format '{{.Name}} ro={{.HostConfig.ReadonlyRootfs}} caps={{.HostConfig.CapDrop}} mem={{.HostConfig.Memory}}'   $(docker compose -f infra/compose.prod.yaml ps -q media-worker media-hooks tusd-storage)
+ops report
+```
+
+Then watch one film convert and publish, and one upload finish, in the logs.
+
+**Rollback:** remove the `read_only`, `cap_drop`, `security_opt`, `mem_limit`, `pids_limit` and `tmpfs` lines from the three services and run `deploy.sh --no-pull`. The R2 check (S1) has nothing to roll back: it refuses only prefixes no caller builds.
+
+**Acceptance:**
+- All three show `ro=true caps=[ALL]`.
+- A film converts, publishes and plays.
+- An upload finishes.
+- No `Read-only file system` or `Permission denied` in their logs for a day.
 
 ## Stages G and H: originals in R2 (not planned)
 

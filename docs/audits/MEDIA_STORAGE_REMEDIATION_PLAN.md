@@ -28,9 +28,13 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > **Milestone 6** is on branch `feat/media-lifecycle-m6`, stacked on Milestone 5, and not deployed. It does Phase 7 and fixes A09-1. It adds an Admin → Storage tab, backed by `/api/v1/admin/media/*` (migration 0026), that shows the disk, a 7-day trend, the queue, alerts, the videos and the cleanup dry run. Admins can pause and resume uploads, retry and discard videos, and request a cleanup of eligible categories, which the worker carries out only when enabled. See runbook §8.
 >
+> The brief's later phases are on stacked branches too, none deployed:
+> - the FFmpeg benchmarks, brief Phase 7: [FFMPEG_BENCHMARKS.md](../operations/FFMPEG_BENCHMARKS.md), #42;
+> - the security review and test coverage, brief Phases 10 and 11: [MEDIA_SECURITY_REVIEW.md](MEDIA_SECURITY_REVIEW.md) and [MEDIA_TEST_COVERAGE.md](MEDIA_TEST_COVERAGE.md), #43.
+>
 > Still open:
 > - Phase 1 item 6 (safer deploys).
-> - Phases 2 and 8, and the FFmpeg benchmarks.
+> - Phases 2 and 8.
 >
 > How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md). Recovering failed conversions is in [TRANSCODING_RECOVERY.md](../operations/TRANSCODING_RECOVERY.md), and backups and restores in [MEDIA_BACKUP_AND_RECOVERY.md](../operations/MEDIA_BACKUP_AND_RECOVERY.md).
 
