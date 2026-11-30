@@ -583,6 +583,8 @@ If `/mnt` isn't mounted, or a bind mount points at an empty folder, `/srv/upload
 
 **A10-4 · High · The host storage guard isn't in version control**
 
+> **Fixed on 30 Nov 2026,** on branch `infra/storage-guard`: [`infra/storage/`](../../infra/storage) holds byte-for-byte copies of the guard, its drop-in and the fstab lines, plus `install.sh` to rebuild a host and to `--verify` one.
+
 `veloraug-storage-check` and its systemd override exist only on the server. A rebuilt host would lose them, and no one can review them. Remediation: add both to `infra/`, plus the marker-file creation, in Stage A of the rollout.
 
 **A10-5 · Medium · An unexpected exception restarts the worker**

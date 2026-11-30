@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+
+EXPECTED_UUID="5092d0f3-98e9-43a1-bb9d-5b0467399635"
+
+mountpoint -q /mnt
+
+test "$(findmnt -n -o UUID --mountpoint /mnt)" \
+  = "$EXPECTED_UUID"
+
+for dir in uploads output converter; do
+  target="/opt/veloraug/$dir"
+
+  mountpoint -q "$target"
+
+  test "$(findmnt -n -o UUID --mountpoint "$target")" \
+    = "$EXPECTED_UUID"
+
+  test "$(findmnt -n -o FSROOT --mountpoint "$target")" \
+    = "/veloraug-media/$dir"
+
+  test -w "$target"
+done
+
+echo "VeloraUG storage validation passed."

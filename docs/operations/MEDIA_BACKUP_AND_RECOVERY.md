@@ -132,11 +132,11 @@ The settings in `/opt/veloraug/env/` hold every secret: database URLs, R2 keys, 
 
 ### Rebuilding the server
 
-1. A new OCI machine with the same shape, and the media volume attached and mounted at `/mnt`, with its `/etc/fstab` line.
-2. **The pieces that exist only on today's server:** the `/opt/veloraug/{uploads,output,converter}` links to `/mnt/veloraug-media`, `/usr/local/sbin/veloraug-storage-check`, and its systemd override for Docker. None of them is in `infra/` yet (audit A10-3 remediation, planned for rollout Stage A). **Copy them into the repo before they are needed:** after a lost server, they would have to be rewritten from the audit's description (§14).
-3. `infra/server-setup.sh`, then put the `.env` files back from the password manager.
-4. `infra/deploy.sh`.
-5. Recreate the volume marker if the marker check is on: rollout Stage I.
+1. A new OCI machine with the same shape, with the media volume attached. A volume restored from a backup keeps its file system UUID.
+2. `infra/server-setup.sh`.
+3. `bash infra/storage/install.sh --uuid <volume UUID>`, adding `--marker` if the marker check is on. It puts back the `/etc/fstab` lines, the bind mounts of `/opt/veloraug/{uploads,output,converter}`, and Docker's start guard, from the copies in [`infra/storage/`](../../infra/storage). See `infra/README.md`, "The media volume".
+4. Put the `.env` files back from the password manager.
+5. `infra/deploy.sh`.
 6. `ops report`, and the checks in `infra/README.md`.
 
 If the media volume survived, the queue carries on where it stopped. If it didn't, see "Queued uploads" above.

@@ -135,7 +135,7 @@ EOF
 Record the output with the date. It is the "before" for the stages that follow. The line `failed | Media conversion exceeded its output limit. | N` gives the films the November incident failed (audit §14.2).
 
 **Also do now:**
-- Copy `/usr/local/sbin/veloraug-storage-check` and `/etc/systemd/system/docker.service.d/veloraug-storage.conf` into `infra/` in a PR, so they can be reviewed and rebuilt (audit A10-4).
+- ~~Copy the storage guard into `infra/`~~ Done: [`infra/storage/`](../../infra/storage), byte-for-byte production's (audit A10-4). Check the server still matches, read-only: `bash infra/storage/install.sh --verify`.
 - Check on the OCI invoice whether the 500 GB media volume is billed (see [CAPACITY_AND_COST_PLANNING.md](CAPACITY_AND_COST_PLANNING.md)).
 
 **Acceptance:** a dated baseline is recorded, a backup branch exists, and the host scripts are in a PR.
@@ -358,7 +358,7 @@ Brief Phase 3 could still hold *queued* originals in R2 only until they are publ
 
 **Preconditions:** Stages C, F and M accepted. Each line below is approved on its own.
 
-1. **Volume marker.** Create the marker files, then set the guard in `media.env`.
+1. **Volume marker.** Create the marker files, then set the guard in `media.env`. `bash infra/storage/install.sh --uuid 5092d0f3-98e9-43a1-bb9d-5b0467399635 --marker` does the same as the commands below, and changes nothing else on a server that already matches.
 
    ```bash
    for d in uploads output; do
