@@ -37,6 +37,9 @@ class FakeMediaServer {
   /// app reads the master playlist instead.
   List<int>? heights = [720, 360];
 
+  /// On a paid plan, the API's (used, limit) for the title; null otherwise.
+  (int, int)? allowance;
+
   int grants = 0;
   final List<http.Request> requests = [];
 
@@ -62,6 +65,8 @@ class FakeMediaServer {
           'expires_at': '2030-01-01T00:00:00Z',
           'file_name': fileName,
           'heights': ?heights,
+          if (allowance case (final used, final limit))
+            'allowance': {'used': used, 'limit': limit},
         }),
         200,
       );

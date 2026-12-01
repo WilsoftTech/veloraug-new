@@ -99,6 +99,25 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
         .showSnackBar(SnackBar(content: Text(l.vouchersMade(made.length))));
   }
 
+  Future<void> _resetDownload(AdminDownload download) async {
+    final l = context.l10n;
+    if (!await confirm(
+      context,
+      title: l.resetDownloadTitle,
+      message: l.resetDownloadMessage(download.title, download.deviceLabel),
+      action: l.resetDownload,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await runAdmin(
+      context,
+      (api) => api.resetDownload(widget.userId, download.id),
+      done: l.downloadResetDone,
+    );
+    await _load();
+  }
+
   Future<void> _remove(AdminDevice device) async {
     final l = context.l10n;
     if (!await confirm(
@@ -257,6 +276,38 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
                   await showPaymentSheet(context, payment.id);
                   if (mounted) await _load();
                 },
+              ),
+          ],
+        ),
+        AdminSection(
+          title: l.adminDownloadsOf,
+          children: [
+            Text(l.adminDownloadsHelp),
+            if (account.downloads.isEmpty) Text(l.adminDownloadsNone),
+            for (final download in account.downloads)
+              ListTile(
+                key: ValueKey('admin-download-${download.id}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(download.title),
+                subtitle: Text(
+                  [
+                    download.deviceLabel,
+                    date(download.createdAt),
+                    switch (download.state) {
+                      'completed' => l.downloadStateDone,
+                      'pending' => l.downloadStateRunning,
+                      'reset' => l.downloadStateReset,
+                      _ => l.downloadStateLapsed,
+                    },
+                  ].join(' · '),
+                ),
+                trailing:
+                    download.state == 'completed' || download.state == 'pending'
+                    ? TextButton(
+                        onPressed: () => _resetDownload(download),
+                        child: Text(l.resetDownload),
+                      )
+                    : null,
               ),
           ],
         ),

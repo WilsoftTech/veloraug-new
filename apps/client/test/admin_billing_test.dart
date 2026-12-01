@@ -703,6 +703,86 @@ void main() {
     expect(find.byTooltip('Withdraw'), findsNothing);
   });
 
+  testWidgets("an account's downloads are listed, and one is reset", (
+    tester,
+  ) async {
+    final (api, _) = billingApi(
+      subscribers: [
+        {
+          'user_id': 'u2',
+          'plan_id': 'velora_duo',
+          'plan_name': 'Velora Duo',
+          'starts_at': '2026-11-20T10:00:00Z',
+          'ends_at': '2026-12-20T10:00:00Z',
+          'max_devices': 2,
+          'active_devices': 1,
+          'contact': 'v***@example.com',
+        },
+      ],
+    );
+    var state = 'completed';
+    final reset = <String>[];
+    api.admin['GET /billing/users/u2'] = (_) => json({
+      'user_id': 'u2',
+      'passes': [],
+      'payments': [],
+      'grants': [],
+      'devices': [],
+      'live_sessions': [],
+      'downloads': [
+        {
+          'id': 'd1',
+          'pass_id': 'p1',
+          'device_id': 'dev1',
+          'device_label': 'Phone',
+          'title': 'Fast X - VJ Junior',
+          'state': state,
+          'created_at': '2026-11-26T10:00:00Z',
+          'completed_at': state == 'completed' ? '2026-11-26T10:30:00Z' : null,
+        },
+      ],
+    });
+    api.admin['POST /billing/users/u2/downloads/d1/reset'] = (_) {
+      reset.add('d1');
+      state = 'reset';
+      return json({'reset': true});
+    };
+    await openSubscriptions(tester, api);
+    await tester.ensureVisible(find.byKey(const ValueKey('subscriber-u2')));
+    await tester.tap(find.byKey(const ValueKey('subscriber-u2')));
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(const ValueKey('admin-download-d1'));
+    await tester.ensureVisible(row);
+    expect(find.text('Fast X - VJ Junior'), findsOneWidget);
+    expect(find.textContaining('Phone · '), findsOneWidget);
+    expect(find.textContaining('Downloaded'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: row, matching: find.text('Reset')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Phone can download Fast X - VJ Junior again on this plan.'),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Reset'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(reset, ['d1']);
+    expect(find.textContaining('Reset by an admin'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-download-d1')),
+        matching: find.text('Reset'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('fits a narrow phone with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

@@ -7,7 +7,8 @@
 //
 // Milestone 10: a grant may also carry "s", a playback session's ID. The
 // gateway then asks the API whether that session is still live: see
-// src/sessions.ts.
+// src/sessions.ts. A download grant may carry "d", its claim: see
+// src/downloads.ts.
 
 const GRANT_CONTEXT = "veloraug-playback-v1.";
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -22,6 +23,9 @@ export interface Grant {
   expires: number;
   // The playback session the grant is bound to, if any.
   sessionId?: string;
+  // A download on a paid pass: its claim, which the gateway checks and
+  // reports done once the file has been sent through. See src/downloads.ts.
+  claimId?: string;
 }
 
 const encoder = new TextEncoder();
@@ -69,10 +73,11 @@ export async function verifyGrant(
     return null;
   }
   if (typeof claims !== "object" || claims === null) return null;
-  const { m, o, e, s, p } = claims as Record<string, unknown>;
+  const { m, o, e, s, p, d } = claims as Record<string, unknown>;
   if (
     (p !== "playback" && p !== "preview" && p !== "download") ||
     (s !== undefined && p !== "playback") ||
+    (d !== undefined && (p !== "download" || typeof d !== "string" || !UUID.test(d))) ||
     typeof m !== "string" ||
     typeof o !== "string" ||
     !UUID.test(m) ||
@@ -86,5 +91,6 @@ export async function verifyGrant(
   if (e <= nowSeconds) return null;
   const grant: Grant = { movieId: m, originalId: o, expires: e, purpose: p };
   if (typeof s === "string") grant.sessionId = s;
+  if (typeof d === "string") grant.claimId = d;
   return grant;
 }

@@ -146,6 +146,53 @@ void main() {
     expect(target.started, isEmpty);
   });
 
+  testWidgets('on a paid plan, the sheet says how many downloads are used', (
+    tester,
+  ) async {
+    server.allowance = (1, 2);
+    await pumpApp(tester, catalogue(), signedIn: true, downloads: phone());
+    await openEdition(tester, 'Fast X');
+
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        '1 of 2 downloads of this title used on your plan: one on each device.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  for (final (code, message) in [
+    (
+      'download_used_on_device',
+      "You've already downloaded this on this device with this plan.",
+    ),
+    (
+      'download_slots_full',
+      'This has been downloaded on every device your plan allows.',
+    ),
+  ]) {
+    testWidgets('a used allowance ($code) says so and offers a new plan', (
+      tester,
+    ) async {
+      server
+        ..grantStatus = 409
+        ..grantCode = code;
+      await pumpApp(tester, catalogue(), signedIn: true, downloads: phone());
+      await openEdition(tester, 'Fast X');
+
+      await tester.tap(find.text('Download'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Couldn't start the download"), findsOneWidget);
+      expect(find.textContaining(message), findsOneWidget);
+      expect(find.text('Renew or change plan'), findsOneWidget);
+      expect(target.started, isEmpty);
+    });
+  }
+
   testWidgets('on free days, the sheet says they are for watching only', (
     tester,
   ) async {

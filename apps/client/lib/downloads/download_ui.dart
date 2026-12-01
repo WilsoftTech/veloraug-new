@@ -164,7 +164,10 @@ class _DownloadSheetState extends State<_DownloadSheet> {
   /// Fixes what stopped the download, then tries again.
   Future<void> _fix() async {
     switch (_failure) {
-      case PlaybackFailure.needsPass || PlaybackFailure.watchOnly:
+      case PlaybackFailure.needsPass ||
+          PlaybackFailure.watchOnly ||
+          PlaybackFailure.downloadUsed ||
+          PlaybackFailure.downloadsFull:
         final bought = await BuyPassScreen.open(context);
         if (!bought) return;
       case PlaybackFailure.deviceLimit:
@@ -206,6 +209,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           retryLabel: switch (_failure) {
             PlaybackFailure.needsPass ||
             PlaybackFailure.watchOnly => l.choosePlan,
+            PlaybackFailure.downloadUsed ||
+            PlaybackFailure.downloadsFull => l.renewOrChangePlan,
             PlaybackFailure.deviceLimit => l.manageDevices,
             _ => null,
           },
@@ -236,6 +241,14 @@ class _DownloadSheetState extends State<_DownloadSheet> {
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (offer?.allowance case (final used, final limit))
+                  Text(
+                    l.downloadAllowance(used, limit),
+                    key: const ValueKey('download-allowance'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
           ),

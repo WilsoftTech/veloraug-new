@@ -21,7 +21,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import app_settings, audit, devices, passes, ratelimit
+from app import app_settings, audit, devices, downloads, passes, ratelimit
 from app.admin import AdminUser, EditorDatabase
 from app.pesapal import PesapalUnavailable
 from app.viewer_routes import AppDatabase
@@ -233,6 +233,18 @@ class AccountPage(BaseModel):
     has_more: bool
 
 
+class AdminDownload(BaseModel):
+    id: UUID
+    pass_id: UUID
+    device_id: UUID
+    device_label: str
+    title: str
+    # pending, completed, expired or reset.
+    state: str
+    created_at: datetime
+    completed_at: datetime | None
+
+
 class SubscriberDetail(BaseModel):
     user_id: UUID
     # None when Neon Auth has no such account.
@@ -242,6 +254,8 @@ class SubscriberDetail(BaseModel):
     grants: list[AdminGrant] = []
     devices: list[AdminDevice]
     live_sessions: list[AdminSession]
+    # Downloads on paid passes, newest first: 0026.
+    downloads: list[AdminDownload] = []
 
 
 class PlanChange(BaseModel):
@@ -663,6 +677,18 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
             """,
             (user_id, now - devices.IDLE),
         ).fetchall()
+        download_rows = conn.execute(
+            """
+            select c.id, c.pass_id, c.device_id, d.label, c.title,
+              case when c.state = 'pending' and c.expires_at <= now()
+                then 'expired' else c.state end,
+              c.created_at, c.completed_at
+            from public.download_claims c
+            join public.devices d on d.id = c.device_id
+            where c.user_id = %s order by c.created_at desc limit 50
+            """,
+            (user_id,),
+        ).fetchall()
     logger.info("Admin %s looked at account %s's billing", user.user_id, user_id)
     names = list(AdminPass.model_fields)
     return SubscriberDetail(
@@ -682,7 +708,28 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
             AdminSession(**dict(zip(AdminSession.model_fields, r, strict=True)))
             for r in session_rows
         ],
+        downloads=[
+            AdminDownload(**dict(zip(AdminDownload.model_fields, r, strict=True)))
+            for r in download_rows
+        ],
     )
+
+
+@router.post(
+    "/users/{user_id}/downloads/{claim_id}/reset",
+    responses={404: {"description": "No such download, pending or done."}},
+)
+def reset_download(
+    user_id: UUID, claim_id: UUID, user: AdminUser, db: EditorDatabase
+) -> dict:
+    """Frees one download's place, for a support case: that device can
+    download that title again on that pass."""
+    with db.as_user(user.user_id) as conn:
+        if not downloads.reset(conn, user_id, claim_id, user.user_id):
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "There's no such download to reset."
+            )
+    return {"reset": True}
 
 
 @router.delete(

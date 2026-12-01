@@ -6184,6 +6184,96 @@ abstract class AppLocalizations {
   /// **'Gift until {date}'**
   String accountAccessGift(String date);
 
+  /// No description provided for @downloadAllowance.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {limit} downloads of this title used on your plan: one on each device.'**
+  String downloadAllowance(int used, int limit);
+
+  /// No description provided for @downloadUsedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve already downloaded this on this device with this plan. Renew or change plan to download it again.'**
+  String get downloadUsedMessage;
+
+  /// No description provided for @downloadsFullMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This has been downloaded on every device your plan allows. Renew or change plan to download it again.'**
+  String get downloadsFullMessage;
+
+  /// No description provided for @renewOrChangePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew or change plan'**
+  String get renewOrChangePlan;
+
+  /// No description provided for @adminDownloadsOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get adminDownloadsOf;
+
+  /// No description provided for @adminDownloadsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'On a paid plan, each device downloads each title once, on as many devices as the plan allows. A new plan or renewal starts again. Reset one only for a support case, such as a lost file.'**
+  String get adminDownloadsHelp;
+
+  /// No description provided for @adminDownloadsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No downloads on a paid plan.'**
+  String get adminDownloadsNone;
+
+  /// No description provided for @downloadStateDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get downloadStateDone;
+
+  /// No description provided for @downloadStateRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading'**
+  String get downloadStateRunning;
+
+  /// No description provided for @downloadStateReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset by an admin'**
+  String get downloadStateReset;
+
+  /// No description provided for @downloadStateLapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished'**
+  String get downloadStateLapsed;
+
+  /// No description provided for @resetDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get resetDownload;
+
+  /// No description provided for @resetDownloadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset this download?'**
+  String get resetDownloadTitle;
+
+  /// No description provided for @resetDownloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} can download {title} again on this plan.'**
+  String resetDownloadMessage(String title, String device);
+
+  /// No description provided for @downloadResetDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Download reset.'**
+  String get downloadResetDone;
+
   /// No description provided for @findAccounts.
   ///
   /// In en, this message translates to:

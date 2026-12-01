@@ -10,7 +10,9 @@
 //
 // download.mp4, from Step 12A, is a quality's whole video as one file, for
 // viewers to download and keep. It is sent as an attachment named by
-// ?name=, so a browser saves it to disk rather than playing it.
+// ?name=, so a browser saves it to disk rather than playing it. On a paid
+// pass its grant carries a claim, checked first and reported done once the
+// file has been sent through: see src/downloads.ts.
 //
 // The grant is in the path, so the relative entries in each playlist carry
 // it to every file. The R2 path is built from the grant, never from the
@@ -21,6 +23,7 @@
 // Nothing here logs an address: it contains the grant.
 
 import { GRANT_PATTERN, importSigningKey, verifyGrant } from "./grant.ts";
+import { claimState, counted, reachesTheEnd, reportDone } from "./downloads.ts";
 import { type Fetcher, sessionState } from "./sessions.ts";
 import {
   IMAGE_PATH,
@@ -64,7 +67,8 @@ export interface Env {
   // Web app origins allowed to read video, separated by commas.
   ALLOWED_ORIGINS: string;
   // The API's origin, which says whether a grant's playback session is
-  // still live (Milestone 10). Without it, a session-bound grant gets 503.
+  // still live (Milestone 10), and whether a download's claim is still open
+  // (0026). Without it, a session-bound or claimed grant gets 503.
   API_URL?: string;
   MEDIA_METRICS?: {
     writeDataPoint(value: { indexes: string[]; doubles: number[] }): void;
@@ -128,11 +132,18 @@ export function attachment(name: string | null, quality: string): string {
   return `attachment; filename="${safe}"`;
 }
 
+// Keeps the Worker running for work after the response: reporting a
+// download done once its body has been sent.
+export type WaitUntil = (work: Promise<unknown>) => void;
+
 export async function handle(
   request: Request,
   env: Env,
   nowSeconds: number = Math.floor(Date.now() / 1000),
   fetcher: Fetcher = (input, init) => fetch(input, init),
+  waitUntil: WaitUntil = (work) => {
+    void work;
+  },
 ): Promise<Response> {
   const origin = request.headers.get("Origin");
   if (origin !== null) {
@@ -193,6 +204,23 @@ export async function handle(
       });
     }
   }
+  const apiUrl = env.API_URL ?? "";
+  if (grant.claimId !== undefined) {
+    // 0026: a paid pass's download, honoured until it has been sent through.
+    if (!/^https?:\/\//.test(apiUrl)) {
+      return plain(503, "Downloads aren't set up.", cors);
+    }
+    const state = await claimState(signing, apiUrl, grant.claimId, nowSeconds, fetcher);
+    if (state === "closed") {
+      return plain(403, "This download is finished. Ask the app for a new one.", cors);
+    }
+    if (state === "unknown") {
+      return plain(503, "The download can't be checked right now.", {
+        ...cors,
+        "Retry-After": "10",
+      });
+    }
+  }
 
   const key = `movies/${grant.movieId}/${grant.originalId}/${match[2]}`;
   let object: R2Object | null;
@@ -234,14 +262,29 @@ export async function handle(
       request.headers.has("If-Modified-Since");
     return new Response(null, { status: notModified ? 304 : 412, headers });
   }
-  if (request.headers.has("Range") && object.range !== undefined) {
-    const [start, end] = contentRange(object.range, object.size);
+  const ranged = request.headers.has("Range") && object.range !== undefined;
+  const [start, end] = ranged
+    ? contentRange(object.range as R2Range, object.size)
+    : [0, object.size - 1];
+  let body: ReadableStream = object.body;
+  const claimId = grant.claimId;
+  if (claimId !== undefined && reachesTheEnd(end, object.size)) {
+    // Reported once every byte of this response has been passed on.
+    const watched = counted(body, end - start + 1);
+    body = watched.body;
+    waitUntil(
+      watched.delivered.then((done) =>
+        done ? reportDone(signing, apiUrl, claimId, nowSeconds, fetcher) : false,
+      ),
+    );
+  }
+  if (ranged) {
     headers.set("Content-Range", `bytes ${start}-${end}/${object.size}`);
     headers.set("Content-Length", String(end - start + 1));
-    return new Response(object.body, { status: 206, headers });
+    return new Response(body, { status: 206, headers });
   }
   headers.set("Content-Length", String(object.size));
-  return new Response(object.body, { status: 200, headers });
+  return new Response(body, { status: 200, headers });
 }
 
 async function images(
@@ -330,8 +373,18 @@ async function images(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const response = await handle(request, env);
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx?: { waitUntil(work: Promise<unknown>): void },
+  ): Promise<Response> {
+    const response = await handle(
+      request,
+      env,
+      undefined,
+      undefined,
+      ctx ? (work) => ctx.waitUntil(work) : undefined,
+    );
     if (env.MEDIA_METRICS && request.method === "GET" &&
         new URL(request.url).pathname.startsWith("/v1/") &&
         (response.status === 200 || response.status === 206)) {
