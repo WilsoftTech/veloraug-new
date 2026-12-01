@@ -23,8 +23,8 @@ Three scenarios had no test of their own, and now do in `test_media_scenarios.py
 | 13 | Concurrent upload reservation race | `test_media_admission`: `test_simultaneous_uploads_never_overcommit_the_disk` |
 | 14 | Expired upload session | `test_media_cleanup`: `test_an_expired_upload_is_marked_removed_before_its_files_go` |
 | 15 | Active resumable upload protection | `test_media_cleanup`: `test_uploads_that_may_still_resume_are_never_ended`; `test_media_admission`: `test_the_worker_counts_what_uploads_still_owe_and_drops_stale_ones` |
-| 16 | Worker termination during conversion | `test_media_worker`: `test_interrupted_work_is_put_back`; `test_media_lifecycle`: `test_a_live_lease_is_never_taken_or_recovered` |
-| 17 | Worker termination during publication | `test_media_scenarios`: `test_a_publish_cut_off_by_a_dead_worker_is_finished_by_another` (**new**: another worker waits out the lease, replaces a half-sent chunk and finishes); `test_media_lifecycle`: `test_two_workers_never_publish_the_same_original` |
+| 16 | Worker termination during conversion | `test_media_worker`: `test_interrupted_work_is_put_back`; `test_media_lifecycle`: `test_a_live_lease_is_never_taken_or_recovered`. Stopped by a deploy (#44): `test_media_shutdown`: `test_a_conversion_cut_off_by_a_stop_is_handed_back_uncounted`, `test_a_converter_stopped_by_the_same_deploy_is_not_the_films_fault`, `test_a_stop_ends_ffmpeg_and_is_raised` |
+| 17 | Worker termination during publication | `test_media_scenarios`: `test_a_publish_cut_off_by_a_dead_worker_is_finished_by_another` (**new**: another worker waits out the lease, replaces a half-sent chunk and finishes); `test_media_lifecycle`: `test_two_workers_never_publish_the_same_original`. Stopped by a deploy (#44): `test_media_shutdown`: `test_a_publish_cut_off_by_a_stop_is_handed_back_with_its_files` |
 | 18 | Worker termination during cleanup | `test_media_cleanup`: `test_a_cleanup_that_crashes_midway_is_finished_by_the_next_run`; `test_media_publisher`: `test_a_file_that_cant_be_deleted_keeps_its_original_removing` |
 | 19 | Converter restart | `test_media_lifecycle`: `test_a_converter_that_is_away_never_refuses_or_deletes_the_upload`, `test_an_unreachable_converter_is_unavailable_not_a_bad_file` |
 | 20 | Remote storage outage | `test_media_publisher`: `test_failures_wait_longer_each_time_then_give_up`; `test_media_reconcile`: `test_an_unreadable_playlist_is_a_finding_not_a_crash` |
@@ -44,7 +44,7 @@ Three scenarios had no test of their own, and now do in `test_media_scenarios.py
 | 34 | Cleanup dry-run accuracy | `test_media_cleanup`: `test_the_dry_run_lists_exactly_what_apply_then_does` |
 | 35 | Production cleanup disabled by default | `test_media_cleanup`: `test_cleanup_is_off_and_does_nothing_by_itself_by_default`, `test_apply_refuses_while_cleanup_is_disabled` |
 
-Container lockdown (Phase 10, S2) is checked by `test_media_containers.py`.
+Container lockdown (Phase 10, S2) is checked by `test_media_containers.py`. Safer deploys (#44: hand-back on stop, draining, what `deploy.sh` asks) by `test_media_shutdown.py`.
 
 ## What these tests don't do
 

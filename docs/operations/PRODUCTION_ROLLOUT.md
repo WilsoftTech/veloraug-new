@@ -20,6 +20,7 @@ The PRs are stacked, so merge them in this order. When one is merged and its bra
 | M | #36 Milestone 5, #37 Milestone 6 | Email alerts, watchdog, Admin → Storage | 0025, 0026 | no |
 | G, H | not planned | Originals deleted once published (owner, 29 Nov 2026); queued originals in R2 not planned | none | n/a |
 | S | #43 | R2 deletion limited to one original's folder; worker, hooks and tusd containers locked down | none | no |
+| W | #44 | Safer deploys: the worker hands back what it holds on stop; `deploy.sh` checks media work first, and can wait for it | none | no |
 | I | none | Routine automation: enforce admission, volume marker, automatic cleanup | none | settings only |
 
 The brief put monitoring first, as Stage A. Here monitoring is Stage M, after D, because the alerts and dashboard read tables that 0022–0024 create. Stage A covers the read-only part that can happen now. Stage M can follow D straight away. It doesn't wait for E or F.
@@ -36,7 +37,7 @@ The brief put monitoring first, as Stage A. Here monitoring is Stage M, after D,
    docker compose -f infra/compose.prod.yaml ps
    ```
 
-2. **Pick a quiet moment.** A deploy restarts the worker, and a film being converted starts again from the beginning. With Stage B and later, the worker picks it up again once its lease has run out (at most 5 minutes). Check what's in progress:
+2. **Pick a quiet moment.** A deploy restarts the worker, and a film being converted starts again from the beginning. With Stage B and later, the worker picks it up again once its lease has run out (at most 5 minutes). From Stage W, it hands the film back as it stops and the new worker starts it at once, and `deploy.sh` itself stops before restarting a busy worker: see [MEDIA_STORAGE_RUNBOOK.md](MEDIA_STORAGE_RUNBOOK.md) §10. Check what's in progress:
 
    ```bash
    docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_ops report | head -20
@@ -374,6 +375,28 @@ Then watch one film convert and publish, and one upload finish, in the logs.
 - A film converts, publishes and plays.
 - An upload finishes.
 - No `Read-only file system` or `Permission denied` in their logs for a day.
+
+## Stage W: safer deploys (#44, no migration)
+
+Can follow Stage B. Remediation plan Phase 1 item 6. What changes:
+- **On SIGTERM**, the worker stops a conversion within seconds and hands it back as `received`, and a publish at the next file sent and hands it back as `publishing`. Nothing is counted as a failure, and the new worker takes it at once instead of waiting up to 5 minutes for the lease. `stop_grace_period: 3m` gives it time.
+- **`deploy.sh`** checks, after building, whether the media worker's image changed while it holds work. If so it stops, with nothing restarted, unless given `--media-wait` (finish first, take nothing new) or `--media-now` (restart now, hand the work back). It stops the worker on its own before `up -d`, so the converter, which shares the image, never vanishes under a running worker. `--media-status` shows what the worker holds.
+
+**This deploy itself** runs the *old* `deploy.sh` checks against the *old* worker, which has neither: deploy it when `--media-status`, or `ops report`, shows nothing converting or publishing. The new `deploy.sh` says so if asked to `--media-wait` an old worker.
+
+**Check**, on the next deploy that changes the worker:
+
+```bash
+bash /opt/veloraug/repo/infra/deploy.sh --media-status
+docker compose -f infra/compose.prod.yaml logs --since 10m media-worker | grep -E 'handed back|draining|media worker stopped'
+```
+
+**Rollback:** `deploy.sh --no-pull` on the previous commit. The old worker ignores the drain file. Nothing in the database changes.
+
+**Acceptance:**
+- A deploy while a film converts stops and explains, with nothing restarted.
+- `--media-wait` finishes the film, then deploys; `--media-now` shows `handed back` and the film starts again within a poll (10 s) of the new worker starting.
+- `attempts` for that film is unchanged (`ops report`, or Admin → Storage).
 
 ## Stages G and H: originals in R2 (not planned)
 

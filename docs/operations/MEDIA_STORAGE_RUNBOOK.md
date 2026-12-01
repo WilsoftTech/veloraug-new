@@ -245,3 +245,34 @@ Run it:
 - after a database restore ([MEDIA_BACKUP_AND_RECOVERY.md](MEDIA_BACKUP_AND_RECOVERY.md));
 - after any mistake with the bucket or its keys;
 - once a month, as a routine check, and to measure what R2 holds.
+
+## 10. Deploying while media work is in progress
+
+From rollout Stage W. The converter and the worker share one image, so a deploy that changes the API's code restarts both. `deploy.sh` checks first, after building and before restarting anything:
+
+```bash
+bash /opt/veloraug/repo/infra/deploy.sh --media-status   # what the worker holds; changes nothing
+```
+
+It prints one line per original under a live lease, such as `converting 42%: original 4996b5af, for 12 min`, or `The media worker holds nothing.` It runs `infra/media_activity.py` inside the worker, read-only, so the connection string never leaves the container.
+
+When the image changed and the worker holds work, `deploy.sh` stops with the images built and nothing restarted. Run it again with one of these:
+
+| Option | What happens | When |
+| --- | --- | --- |
+| `--media-wait` | The worker finishes what it holds, conversion and publish, and takes nothing new. Then the deploy goes ahead. It waits up to `MEDIA_WAIT_MINUTES` (90); past that, the worker goes back to work as before and nothing restarts | The default choice. A 45-minute episode takes about 23 min to convert and 7 to publish |
+| `--media-now` | The worker is stopped now. A conversion is stopped within seconds and handed back as `received`; it starts again from the beginning on the new worker. A publish stops at the next file and is handed back as `publishing`; the new worker sends its files again. Neither counts as a failed attempt | An urgent fix, or a long queue that never goes idle |
+
+Either way, `deploy.sh` stops the worker by itself before `up -d`, with up to `stop_grace_period` (3 min) to hand back, and prints the `handed back` lines.
+
+**How draining works.** `--media-wait` creates `/tmp/veloraug-drain` inside the worker. Between originals, the worker sees it, takes nothing new, and writes `/tmp/veloraug-drained`, which `deploy.sh` waits for. `/tmp` is in memory, so a new worker never starts drained. To drain or undo it by hand:
+
+```bash
+docker compose -f infra/compose.prod.yaml exec media-worker touch /tmp/veloraug-drain     # drain
+docker compose -f infra/compose.prod.yaml exec media-worker test -f /tmp/veloraug-drained && echo idle
+docker compose -f infra/compose.prod.yaml exec media-worker rm -f /tmp/veloraug-drain     # back to work
+```
+
+A worker from before Stage W ignores the file. `deploy.sh --media-wait` checks for that and says so.
+
+**If the worker is killed instead** (more than 3 minutes to hand back, the host reboots, or out of memory), nothing is lost: its lease runs out within 5 minutes and the next worker puts the film back, as before Stage W.
