@@ -169,6 +169,8 @@ class AdminPass(BaseModel):
     max_streams: int
     revoked_at: datetime | None
     grant_id: UUID | None = None
+    # Only a payment's pass allows downloads. Free days are watch-only.
+    can_download: bool = True
 
 
 class AdminGrant(BaseModel):
@@ -176,6 +178,8 @@ class AdminGrant(BaseModel):
     plan_id: str
     plan_name: str
     days: int
+    max_devices: int
+    max_streams: int
     reason: str
     granted_by: UUID
     granted_by_email: str | None
@@ -613,7 +617,8 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
             """
             select s.id, s.payment_id, s.plan_id,
               coalesce(p.plan_name, pp.display_name), s.starts_at,
-              s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id
+              s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
+              s.can_download
             from public.passes s left join public.payments p on p.id = s.payment_id
         left join public.pass_plans pp on pp.id = s.plan_id
             where s.user_id = %s order by s.starts_at desc limit 50
@@ -636,7 +641,8 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
         ).fetchall()
         grant_rows = conn.execute(
             """
-            select g.id, g.plan_id, pp.display_name, g.days, g.reason,
+            select g.id, g.plan_id, pp.display_name, g.days, g.max_devices,
+              g.max_streams, g.reason,
               g.granted_by, a.email, g.created_at
             from public.pass_grants g
             join public.pass_plans pp on pp.id = g.plan_id
@@ -918,7 +924,8 @@ def _detail(conn: psycopg.Connection, payment_id: UUID) -> PaymentDetail:
     pass_row = conn.execute(
         """
         select s.id, s.payment_id, s.plan_id, %s, s.starts_at, s.ends_at,
-          s.max_devices, s.max_streams, s.revoked_at, s.grant_id
+          s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
+              s.can_download
         from public.passes s where s.payment_id = %s
         """,
         (payment.plan_name, payment_id),
@@ -1021,9 +1028,11 @@ class GrantIn(BaseModel):
 def grant_days(
     user_id: UUID, body: GrantIn, user: AdminUser, db: EditorDatabase
 ) -> AdminPass:
-    """Gives an account free days on a plan, with a reason. They start when
-    the account's passes end, or now: so it extends a pass, or starts one.
-    Never a payment: revenue is untouched."""
+    """Gives an account free days, named by a plan, with a reason. They
+    start when the account's passes end, or now: so it extends a pass, or
+    starts one. Free days are for watching only, with the device and stream
+    limits in Settings, not the plan's. Never a payment: revenue is
+    untouched."""
     with db.as_user(user.user_id) as conn:
         try:
             (pass_id,) = conn.execute(
@@ -1037,7 +1046,8 @@ def grant_days(
         row = conn.execute(
             """
             select s.id, s.payment_id, s.plan_id, pp.display_name, s.starts_at,
-              s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id
+              s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
+              s.can_download
             from public.passes s join public.pass_plans pp on pp.id = s.plan_id
             where s.id = %s
             """,

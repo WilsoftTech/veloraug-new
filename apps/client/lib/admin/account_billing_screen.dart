@@ -173,6 +173,7 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
                   [
                     l.passFromTo(date(pass.startsAt), date(pass.endsAt)),
                     pass.grantId != null ? l.passGiven : l.passBought,
+                    if (!pass.canDownload) l.watchOnlyFact,
                   ].join(' · '),
                 ),
                 trailing: StatusBadge(

@@ -21,7 +21,11 @@ enum SettingsPart {
   support(['support_email', 'support_phone', 'support_whatsapp']),
   maintenance(['maintenance', 'maintenance_message']),
   payments(['payment_timeout_minutes']),
-  viewers(['pass_reminder_days']),
+  viewers([
+    'pass_reminder_days',
+    'free_days_max_devices',
+    'free_days_max_streams',
+  ]),
   content(['default_language']),
   plans([]),
   admins([]),
@@ -72,6 +76,8 @@ class _SettingsViewState extends State<SettingsView>
       'maintenance_message',
       'payment_timeout_minutes',
       'pass_reminder_days',
+      'free_days_max_devices',
+      'free_days_max_streams',
     ])
       key: TextEditingController(),
   };
@@ -83,7 +89,12 @@ class _SettingsViewState extends State<SettingsView>
   final _adminForm = GlobalKey<FormState>();
   final _languageForm = GlobalKey<FormState>();
 
-  static const _numbers = {'payment_timeout_minutes', 'pass_reminder_days'};
+  static const _numbers = {
+    'payment_timeout_minutes',
+    'pass_reminder_days',
+    'free_days_max_devices',
+    'free_days_max_streams',
+  };
 
   @override
   bool get wantKeepAlive => true;
@@ -229,9 +240,13 @@ class _SettingsViewState extends State<SettingsView>
     for (final (key, low, high) in [
       ('payment_timeout_minutes', 5, 1440),
       ('pass_reminder_days', 1, 14),
+      ('free_days_max_devices', 1, 3),
+      ('free_days_max_streams', 1, 3),
     ]) {
       final value = _draft[key];
-      if (value == null && key == 'payment_timeout_minutes') continue;
+      // The timeout's default is the server's; an older server has no
+      // free-days limits.
+      if (value == null && key != 'pass_reminder_days') continue;
       if (value is! int || value < low || value > high) {
         errors[key] = l.numberBetween(low, high);
       }
@@ -507,6 +522,20 @@ class _SettingsViewState extends State<SettingsView>
                   'pass_reminder_days',
                   l.settingReminderDays,
                   helper: l.settingReminderDaysHelp,
+                  keyboard: TextInputType.number,
+                ),
+                _field(
+                  l,
+                  'free_days_max_devices',
+                  l.settingFreeDaysDevices,
+                  helper: l.settingFreeDaysDevicesHelp,
+                  keyboard: TextInputType.number,
+                ),
+                _field(
+                  l,
+                  'free_days_max_streams',
+                  l.settingFreeDaysStreams,
+                  helper: l.settingFreeDaysStreamsHelp,
                   keyboard: TextInputType.number,
                 ),
               ]),

@@ -3723,6 +3723,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchSubscribers => 'Search by email, phone or account ID';
 
   @override
+  String get settingFreeDaysDevices => 'Devices with free days';
+
+  @override
+  String get settingFreeDaysDevicesHelp =>
+      'Free days are for watching only, never downloading. How many devices can watch on them, 1 to 3. Applies to free days given from now on.';
+
+  @override
+  String get settingFreeDaysStreams => 'Streams at once with free days';
+
+  @override
+  String get settingFreeDaysStreamsHelp =>
+      'How many of those devices can watch at the same time, 1 to 3.';
+
+  @override
+  String get freeDaysName => 'Free days';
+
+  @override
+  String get watchOnlyFact => 'Watch only: no downloads';
+
+  @override
+  String get watchOnlyMessage =>
+      'Free days are for watching only. Choose a plan to download.';
+
+  @override
   String get findAccounts => 'Find any account';
 
   @override
@@ -3911,7 +3935,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get giveFreeDaysIntro =>
-      'They start when this account\'s passes end, or now if it has none: so they extend a pass, or start one. They are never counted as money.';
+      'They start when this account\'s passes end, or now if it has none: so they extend a pass, or start one. They are never counted as money. Free days are for watching only, never downloading, on the device and stream limits in Settings; the plan only names them.';
 
   @override
   String get freeDaysPlan => 'Plan';

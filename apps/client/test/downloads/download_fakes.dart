@@ -23,6 +23,9 @@ const masterText = '''#EXTM3U
 class FakeMediaServer {
   /// The answer to a download grant: 200, or a refusal such as 402.
   int grantStatus = 200;
+
+  /// The refusal's code, such as `watch_only`, or null for a plain one.
+  String? grantCode;
   String fileName = 'Fast X - VJ Junior';
 
   /// Each quality's download.mp4 size; a quality left out answers 404, as
@@ -44,7 +47,14 @@ class FakeMediaServer {
       if (!url.path.endsWith('/download')) return http.Response('', 404);
       grants++;
       if (grantStatus != 200) {
-        return http.Response(jsonEncode({'detail': 'No.'}), grantStatus);
+        return http.Response(
+          jsonEncode({
+            'detail': grantCode == null
+                ? 'No.'
+                : {'code': grantCode, 'message': 'No.'},
+          }),
+          grantStatus,
+        );
       }
       return http.Response(
         jsonEncode({

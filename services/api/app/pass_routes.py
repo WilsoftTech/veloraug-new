@@ -17,7 +17,7 @@ import re
 import secrets
 import sqlite3
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import (
@@ -111,6 +111,9 @@ class EntitlementOut(BaseModel):
     ends_at: datetime
     max_devices: int
     max_streams: int
+    # "paid", or "free_days" an admin gave. Free days are watch-only.
+    kind: Literal["paid", "free_days"] = "paid"
+    can_download: bool = True
 
 
 def _entitlement_out(e: passes.Entitlement) -> EntitlementOut:
@@ -122,6 +125,8 @@ def _entitlement_out(e: passes.Entitlement) -> EntitlementOut:
         ends_at=e.ends_at,
         max_devices=e.max_devices,
         max_streams=e.max_streams,
+        kind="paid" if e.payment_id is not None else "free_days",
+        can_download=e.can_download,
     )
 
 

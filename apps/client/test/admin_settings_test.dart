@@ -161,6 +161,25 @@ void main() {
     );
   });
 
+  testWidgets('free days limits are checked, from 1 to 3, and saved', (
+    tester,
+  ) async {
+    final (api, saved) = settingsApi();
+    await openSettings(tester, api);
+
+    await type(tester, 'Devices with free days', '4');
+    await save(tester);
+    expect(saved, isEmpty);
+    expect(find.text('Use a whole number from 1 to 3.'), findsOneWidget);
+
+    await type(tester, 'Devices with free days', '2');
+    await type(tester, 'Streams at once with free days', '2');
+    await save(tester);
+    expect(saved, [
+      {'free_days_max_devices': 2, 'free_days_max_streams': 2},
+    ]);
+  });
+
   testWidgets("the payment timeout goes back to the server's", (tester) async {
     final (api, saved) = settingsApi(values: {'payment_timeout_minutes': 30});
     await openSettings(tester, api);
