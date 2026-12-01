@@ -161,6 +161,10 @@ Configure an external alert from the [media response bytes query](monitoring/med
 
 Install pre-commit and run `pre-commit install` to scan staged changes with the pinned Gitleaks hook. The Security workflow runs full API, JavaScript and Flutter suites, redacted history scanning, dependency advisory checks, container package scans and synthetic alert checks. Set the Security workflow jobs as required checks in the main branch ruleset before production rollout. Keep checks that execute fork code read-only and free of production credentials. Review alerts and advisory findings with synthetic or redacted evidence.
 
+#### Container package audit
+
+Trivy scans the API and worker images for HIGH and CRITICAL vulnerabilities and fails on any that has a fixed version, so a fix released upstream turns the check red until the images take it. It doesn't fail on those with no fixed version yet (`ignore-unfixed`): rebuilding can't remove them. Both Dockerfiles run `apt-get upgrade` as they build, so Debian's fixes reach production at the next `deploy.sh`, and pip is uninstalled once the packages are in, because it carries its own copies of urllib3, msgpack and setuptools. On 1 December 2026 the unfixed findings were 53 in the API image (util-linux, sqlite, openssl, ncurses, systemd, acl, perl) and 393 in the worker's, 10 of them critical, almost all in FFmpeg and the image libraries it uses. The worker runs FFmpeg on uploaded files inside the media converter, which has no network, a read-only filesystem and no capabilities, which limits what a malicious file could reach. To see them all, run Trivy without `--ignore-unfixed` on a built image.
+
 ### Production security sign-off
 
 Record the outcomes in the private release record. The running deployment and provider settings need direct owner verification.

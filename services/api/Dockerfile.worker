@@ -6,14 +6,19 @@ FROM python:3.13-slim-trixie
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# Debian's security updates released since the base image was built, then
+# FFmpeg.
 RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
     && apt-get install --yes --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/api
 
+# pip is removed once the packages are in, as in Dockerfile.
 COPY requirements.txt requirements-worker.txt ./
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-worker.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-worker.txt \
+    && pip uninstall --yes pip
 
 COPY app ./app
 
