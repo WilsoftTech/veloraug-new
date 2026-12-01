@@ -466,3 +466,37 @@ Brief Phase 3 could still hold *queued* originals in R2 only until they are publ
 ## Record of the rollout
 
 Keep one line per stage: date, commit (`cat /opt/veloraug/deployed-commit`), migration, backup branch, who approved, and the result. Keep the Neon backup branches for at least 30 days after Stage I.
+
+| Stage | Date | Commit | Migration | Backup branch | Approved by | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 2026-12-01 | `0817fd2` (unchanged; nothing deployed) | none | `backup-before-media-lifecycle-20261201` (`br-falling-wind-b9na2kg2`, from `main`, no compute) | Owner | Done. Baseline below; storage guard matches `infra/storage/` |
+
+### Stage A baseline, 1 December 2026, 09:44 UTC
+
+All read-only, over SSH and inside the worker with a read-only transaction.
+
+**Disks:** boot `/` 8.2 of 193 GB used (5%). Media `/mnt` (`/dev/sdb`, ext4) 220 of 492 GB used (45%), 272 GB free.
+
+**Services:** all up. `cloudflared` for 10 days; the rest for 45 hours, since the 28 November deploy of `0817fd2`.
+
+**Storage guard:** `veloraug-storage-check` and `veloraug-storage.conf` match the repository byte for byte (SHA-256), and the check script is mode 755. All four `/etc/fstab` lines match. There are no volume markers yet, which is expected until Stage I.
+
+**Queue** (`media_originals`, every state but `removed`):
+
+| State | Originals | GB | Note |
+| --- | ---: | ---: | --- |
+| received | 183 | 205.2 | Oldest since 27 Nov 15:05 |
+| converting | 1 | 1.0 | |
+| publishing | 3 | 3.6 | Since 24 Nov: starved by conversions (audit A02-2) |
+| removing | 7 | 14.8 | Since 26 Nov 17:43–17:46: starved the same way |
+| uploading | 4 | 5.4 | Started 23–25 Nov; abandoned |
+| refused | 1 | 0.8 | "The file's length can't be read." |
+| ready | 202 | 246.2 | |
+
+**No `failed` originals.** So the films the November incident failed (audit §14.2) have since been requeued.
+
+**Arrivals against completions:**
+- **Last 24 hours:** 63 arrived, 26 became ready.
+- **Last 72 hours:** 124 arrived, 86 became ready.
+
+The queue grows by about 37 films (about 40 GB) a day. At that rate the 272 GB free lasts about a week, and less once the worker's conversion workspace is counted. No admission control is deployed yet.
