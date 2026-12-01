@@ -34,6 +34,8 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 > - safer deploys, Phase 1 item 6: the worker hands back what it holds on SIGTERM, and `deploy.sh` checks media work before restarting, with `--media-wait` and `--media-now`. Runbook §10, rollout Stage W, #44;
 > - Phase 8, recovery and load tests, on a free local stand-in for production: 16 scenarios pass. It found two bugs, both fixed: the worker never caught the converter's errors by type (F1), and `ops report --json` crashed (F2). [STAGING_RECOVERY_TESTS.md](../operations/STAGING_RECOVERY_TESTS.md), #45.
 >
+> **The final readiness report, READY WITH CONDITIONS:** [MEDIA_READINESS_REPORT.md](MEDIA_READINESS_REPORT.md).
+>
 > Still open:
 > - Phase 2: not planned, by the owner's decision of 29 November 2026.
 > - Phase 8's parts a local stand-in can't do: real R2 and Neon, the ARM server, 100 real films and 24 hours. Listed in STAGING_RECOVERY_TESTS.md.
