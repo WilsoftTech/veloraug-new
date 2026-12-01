@@ -38,6 +38,7 @@ playback_logger = logging.getLogger("veloraug.playback")
 NOT_AVAILABLE = "This isn't available."
 NOT_READY = "This can't be watched yet."
 NEEDS_PASS = "You need a pass to watch."
+WATCH_ONLY = "Free days are for watching only. Buy a plan to download."
 DETAILS_PENDING = "These details aren't available right now."
 YOUTUBE = "https://www.youtube.com/watch?v="
 
@@ -544,7 +545,8 @@ class DownloadOut(BaseModel):
 def _check_download(
     conn, user_id: UUID, settings, device_credential: str | None, now: datetime
 ):
-    """With passes required, and not an admin: a running pass (402), this
+    """With passes required, and not an admin: a running pass (402) that
+    allows downloads, a payment's, not free days (403 `watch_only`), this
     device registered (403 `device_required`) and no more devices than the
     pass allows (409 `device_limit`). Answers the pass, or None."""
     if not settings.passes_required or passes.is_admin(conn, user_id):
@@ -552,6 +554,10 @@ def _check_download(
     entitlement = passes.current_entitlement(conn, user_id, now)
     if entitlement is None:
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, NEEDS_PASS)
+    if not entitlement.can_download:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, {"code": "watch_only", "message": WATCH_ONLY}
+        )
     device = devices.authenticate(conn, device_credential)
     if device is None:
         raise HTTPException(

@@ -151,6 +151,50 @@ void main() {
       expect(find.text('Change plan'), findsOneWidget);
     });
 
+    testWidgets('free days are named, and said to be for watching only', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..myPass = {
+          'active': true,
+          'current_ends_at': '2030-01-04T09:30:00Z',
+          'ends_at': '2030-02-03T09:30:00Z',
+          'checking': false,
+          'current': {
+            'id': 'p1',
+            'plan_id': 'velora_duo',
+            'plan_name': 'Velora Duo',
+            'starts_at': '2030-01-01T09:30:00Z',
+            'ends_at': '2030-01-04T09:30:00Z',
+            'max_devices': 1,
+            'max_streams': 1,
+            'kind': 'free_days',
+            'can_download': false,
+          },
+          'queued': [
+            {
+              'id': 'p2',
+              'plan_id': 'velora_prime',
+              'plan_name': 'Velora Prime',
+              'starts_at': '2030-01-04T09:30:00Z',
+              'ends_at': '2030-02-03T09:30:00Z',
+              'max_devices': 1,
+              'max_streams': 1,
+              'kind': 'paid',
+              'can_download': true,
+            },
+          ],
+        };
+      await pumpApp(tester, api, signedIn: true);
+      await goTo(tester, 'Account');
+      await openRow(tester, 'Plans & membership');
+
+      expect(find.text('Free days'), findsOneWidget);
+      expect(find.text('Velora Duo'), findsNothing);
+      expect(find.text('Watch only: no downloads'), findsOneWidget);
+      expect(find.textContaining('Next: Velora Prime, from '), findsOneWidget);
+    });
+
     testWidgets('lists devices and payments, and removes a device', (
       tester,
     ) async {
@@ -300,10 +344,7 @@ void main() {
       });
       // Pesapal's page shows here: nothing opens outside the app.
       expect(opened, isEmpty);
-      expect(
-        shown.single.toString(),
-        'https://cybqa.pesapal.com/iframe/pay-1',
-      );
+      expect(shown.single.toString(), 'https://cybqa.pesapal.com/iframe/pay-1');
       expect(find.text('Pay for your plan'), findsOneWidget);
       expect(
         find.text('Pesapal form: https://cybqa.pesapal.com/iframe/pay-1'),
@@ -348,15 +389,17 @@ void main() {
     });
 
     testWidgets('a new try clears the failure note', (tester) async {
-      final api = FakeApi()
-        ..paymentStates = ['failed', 'pending', 'completed'];
+      final api = FakeApi()..paymentStates = ['failed', 'pending', 'completed'];
       await pumpApp(tester, api, signedIn: true);
       await goTo(tester, 'Account');
       await openPlans(tester);
       await pay(tester, '6,000');
 
       await checks(tester, 1);
-      expect(find.textContaining("That try didn't go through."), findsOneWidget);
+      expect(
+        find.textContaining("That try didn't go through."),
+        findsOneWidget,
+      );
       await checks(tester, 1);
       expect(find.textContaining("That try didn't go through."), findsNothing);
       expect(find.textContaining('Pesapal form: '), findsOneWidget);
@@ -377,10 +420,12 @@ void main() {
       final button = tester.getRect(find.text('Pay in my browser instead'));
       expect(button.bottom, lessThan(form.top));
       final box = tester.getRect(
-        find.ancestor(
-          of: find.textContaining('Pesapal form: '),
-          matching: find.byType(SizedBox),
-        ).first,
+        find
+            .ancestor(
+              of: find.textContaining('Pesapal form: '),
+              matching: find.byType(SizedBox),
+            )
+            .first,
       );
       // Always a strip of the screen to scroll with, outside the form.
       expect(box.height, lessThanOrEqualTo(360 - 56 - 100));
@@ -750,5 +795,4 @@ void main() {
       expect(find.text('Your pass has ended'), findsOneWidget);
     });
   });
-
 }

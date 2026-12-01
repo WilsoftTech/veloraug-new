@@ -117,6 +117,8 @@ Map<String, Object?> settingsJson({Map<String, Object?> values = const {}}) => {
     'payment_timeout_minutes': null,
     'pass_reminder_days': 3,
     'default_language': 'lg',
+    'free_days_max_devices': 1,
+    'free_days_max_streams': 1,
     ...values,
   },
   'defaults': {
@@ -128,6 +130,8 @@ Map<String, Object?> settingsJson({Map<String, Object?> values = const {}}) => {
     'payment_timeout_minutes': 60,
     'pass_reminder_days': 3,
     'default_language': 'lg',
+    'free_days_max_devices': 1,
+    'free_days_max_streams': 1,
   },
   'server': {
     'environment': 'development',

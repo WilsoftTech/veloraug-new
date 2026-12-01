@@ -5842,6 +5842,48 @@ abstract class AppLocalizations {
   /// **'Search by email, phone or account ID'**
   String get searchSubscribers;
 
+  /// No description provided for @settingFreeDaysDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices with free days'**
+  String get settingFreeDaysDevices;
+
+  /// No description provided for @settingFreeDaysDevicesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Free days are for watching only, never downloading. How many devices can watch on them, 1 to 3. Applies to free days given from now on.'**
+  String get settingFreeDaysDevicesHelp;
+
+  /// No description provided for @settingFreeDaysStreams.
+  ///
+  /// In en, this message translates to:
+  /// **'Streams at once with free days'**
+  String get settingFreeDaysStreams;
+
+  /// No description provided for @settingFreeDaysStreamsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'How many of those devices can watch at the same time, 1 to 3.'**
+  String get settingFreeDaysStreamsHelp;
+
+  /// No description provided for @freeDaysName.
+  ///
+  /// In en, this message translates to:
+  /// **'Free days'**
+  String get freeDaysName;
+
+  /// No description provided for @watchOnlyFact.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch only: no downloads'**
+  String get watchOnlyFact;
+
+  /// No description provided for @watchOnlyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Free days are for watching only. Choose a plan to download.'**
+  String get watchOnlyMessage;
+
   /// No description provided for @findAccounts.
   ///
   /// In en, this message translates to:
@@ -6145,7 +6187,7 @@ abstract class AppLocalizations {
   /// No description provided for @giveFreeDaysIntro.
   ///
   /// In en, this message translates to:
-  /// **'They start when this account\'s passes end, or now if it has none: so they extend a pass, or start one. They are never counted as money.'**
+  /// **'They start when this account\'s passes end, or now if it has none: so they extend a pass, or start one. They are never counted as money. Free days are for watching only, never downloading, on the device and stream limits in Settings; the plan only names them.'**
   String get giveFreeDaysIntro;
 
   /// No description provided for @freeDaysPlan.

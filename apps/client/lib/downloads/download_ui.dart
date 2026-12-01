@@ -164,7 +164,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
   /// Fixes what stopped the download, then tries again.
   Future<void> _fix() async {
     switch (_failure) {
-      case PlaybackFailure.needsPass:
+      case PlaybackFailure.needsPass || PlaybackFailure.watchOnly:
         final bought = await BuyPassScreen.open(context);
         if (!bought) return;
       case PlaybackFailure.deviceLimit:
@@ -204,7 +204,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
               : playbackFailureMessage(l, _failure!),
           onRetry: _fix,
           retryLabel: switch (_failure) {
-            PlaybackFailure.needsPass => l.choosePlan,
+            PlaybackFailure.needsPass ||
+            PlaybackFailure.watchOnly => l.choosePlan,
             PlaybackFailure.deviceLimit => l.manageDevices,
             _ => null,
           },

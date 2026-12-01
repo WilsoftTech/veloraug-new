@@ -487,6 +487,7 @@ class AdminPass {
     this.paymentId,
     this.grantId,
     this.revokedAt,
+    this.canDownload = true,
   });
 
   final String id;
@@ -498,6 +499,9 @@ class AdminPass {
   final String? paymentId;
   final String? grantId;
   final DateTime? revokedAt;
+
+  /// Only a bought pass downloads: free days are watch-only.
+  final bool canDownload;
 }
 
 class PaymentDetail {
@@ -1567,6 +1571,7 @@ class AdminApi {
     paymentId: _maybe<String>(row['payment_id']),
     grantId: _maybe<String>(row['grant_id']),
     revokedAt: row['revoked_at'] == null ? null : _time(row['revoked_at']),
+    canDownload: _maybe<bool>(row['can_download']) ?? true,
   );
 
   /// Gives an account free days on a plan, with a reason. They start when

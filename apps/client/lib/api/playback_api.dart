@@ -140,6 +140,10 @@ enum PlaybackFailure {
   /// 403: an admin preview, asked for by someone who isn't an admin.
   notAdmin,
 
+  /// 403 `watch_only`: a download, on free days, which are for watching
+  /// only.
+  watchOnly,
+
   /// 404: the item doesn't exist, or isn't published and approved.
   notFound,
 
@@ -521,7 +525,10 @@ PlaybackFailure? playbackFailureFor(ApiAnswer answer) =>
       200 => null,
       401 => PlaybackFailure.refused,
       402 => PlaybackFailure.needsPass,
-      403 => PlaybackFailure.notAdmin,
+      403 =>
+        answer.code == 'watch_only'
+            ? PlaybackFailure.watchOnly
+            : PlaybackFailure.notAdmin,
       404 => PlaybackFailure.notFound,
       409 => switch (answer.code) {
         'device_limit' => PlaybackFailure.deviceLimit,
@@ -591,6 +598,7 @@ String playbackFailureMessage(AppLocalizations l, PlaybackFailure failure) =>
       PlaybackFailure.refused => l.signInNotAccepted,
       PlaybackFailure.needsPass => l.passNeededMessage,
       PlaybackFailure.notAdmin => l.adminOnly,
+      PlaybackFailure.watchOnly => l.watchOnlyMessage,
       PlaybackFailure.notFound => l.notAvailable,
       PlaybackFailure.notReady => l.notReadyToWatch,
       PlaybackFailure.deviceLimit => l.deviceLimitMessage,

@@ -97,6 +97,9 @@ SETTINGS: dict[str, Setting] = {
         Setting("payment_timeout_minutes", None, _number(5, 1440)),
         Setting("pass_reminder_days", 3, _number(1, 14)),
         Setting("default_language", "lg", _language),
+        # Free days, watch-only: their own limits, not their plan's. 0024.
+        Setting("free_days_max_devices", 1, _number(1, 3)),
+        Setting("free_days_max_streams", 1, _number(1, 3)),
     )
 }
 

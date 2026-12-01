@@ -41,6 +41,8 @@ class Entitlement {
     required this.endsAt,
     required this.maxDevices,
     required this.maxStreams,
+    this.freeDays = false,
+    this.canDownload = true,
   });
 
   final String planId;
@@ -49,6 +51,12 @@ class Entitlement {
   final DateTime endsAt;
   final int maxDevices;
   final int maxStreams;
+
+  /// Free days an admin gave, not a payment's pass.
+  final bool freeDays;
+
+  /// Only a paid plan downloads: free days are for watching only.
+  final bool canDownload;
 }
 
 /// The viewer's membership, Step 10C and Milestone 10.
@@ -455,6 +463,8 @@ Entitlement? _entitlement(Object? value) => switch (value) {
         endsAt: e.toUtc(),
         maxDevices: devices,
         maxStreams: streams,
+        freeDays: (value as Map)['kind'] == 'free_days',
+        canDownload: value['can_download'] != false,
       ),
       _ => null,
     },

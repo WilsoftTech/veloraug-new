@@ -146,6 +146,27 @@ void main() {
     expect(target.started, isEmpty);
   });
 
+  testWidgets('on free days, the sheet says they are for watching only', (
+    tester,
+  ) async {
+    server
+      ..grantStatus = 403
+      ..grantCode = 'watch_only';
+    await pumpApp(tester, catalogue(), signedIn: true, downloads: phone());
+    await openEdition(tester, 'Fast X');
+
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't start the download"), findsOneWidget);
+    expect(
+      find.text('Free days are for watching only. Choose a plan to download.'),
+      findsOneWidget,
+    );
+    expect(find.text('Choose a plan'), findsOneWidget);
+    expect(target.started, isEmpty);
+  });
+
   testWidgets('a film whose files aren\'t made yet says so', (tester) async {
     server.sizes.clear();
     await pumpApp(tester, catalogue(), signedIn: true, downloads: phone());

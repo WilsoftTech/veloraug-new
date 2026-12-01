@@ -189,7 +189,7 @@ class _MembershipSectionState extends State<MembershipSection> {
       children: [
         badges,
         Text(
-          current.planName,
+          current.freeDays ? l.freeDaysName : current.planName,
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -214,13 +214,15 @@ class _MembershipSectionState extends State<MembershipSection> {
             ),
             _Fact(Icons.devices_outlined, l.planDevices(current.maxDevices)),
             _Fact(Icons.tv_outlined, l.planStreams(current.maxStreams)),
+            if (!current.canDownload)
+              _Fact(Icons.file_download_off_outlined, l.watchOnlyFact),
           ],
         ),
         for (final next in status.queued)
           _Fact(
             Icons.schedule,
             l.membershipQueued(
-              next.planName,
+              next.freeDays ? l.freeDaysName : next.planName,
               formatDay(context, next.startsAt),
             ),
           ),
