@@ -21,6 +21,7 @@ The PRs are stacked, so merge them in this order. When one is merged and its bra
 | G, H | not planned | Originals deleted once published (owner, 29 Nov 2026); queued originals in R2 not planned | none | n/a |
 | S | #43 | R2 deletion limited to one original's folder; worker, hooks and tusd containers locked down | none | no |
 | W | #44 | Safer deploys: the worker hands back what it holds on stop; `deploy.sh` checks media work first, and can wait for it | none | no |
+| R | #45 | Fixes found by the staging tests: converter errors caught by type (F1), `ops report --json` (F2). Also adds `infra/staging/`, which never runs on the server | none | no |
 | I | none | Routine automation: enforce admission, volume marker, automatic cleanup | none | settings only |
 
 The brief put monitoring first, as Stage A. Here monitoring is Stage M, after D, because the alerts and dashboard read tables that 0022–0024 create. Stage A covers the read-only part that can happen now. Stage M can follow D straight away. It doesn't wait for E or F.
@@ -397,6 +398,28 @@ docker compose -f infra/compose.prod.yaml logs --since 10m media-worker | grep -
 - A deploy while a film converts stops and explains, with nothing restarted.
 - `--media-wait` finishes the film, then deploys; `--media-now` shows `handed back` and the film starts again within a poll (10 s) of the new worker starting.
 - `attempts` for that film is unchanged (`ops report`, or Admin → Storage).
+
+## Stage R: fixes from the staging tests (#45, no migration)
+
+Can follow Stage B; best deployed with or soon after it. Found by the staging recovery tests: [STAGING_RECOVERY_TESTS.md](STAGING_RECOVERY_TESTS.md), F1 and F2.
+- **F1.** The worker now catches the converter's errors by their type. Before, a converter restart read as "an unexpected error" (`worker_io`), and the disk filling mid-conversion counted towards failing the film instead of waiting for space.
+- **F2.** `ops report --json` works; it always crashed before.
+
+`infra/staging/` is for a developer's computer only. Nothing on the server uses it.
+
+**Deploy:** the normal code deploy. It restarts the worker (Stage W: with `--media-wait` if it is busy).
+
+**Check:**
+
+```bash
+docker compose -f infra/compose.prod.yaml exec media-worker python -m app.media_ops report --json | head -5
+```
+
+The next time the converter restarts mid-film, the film's failure code is `converter_unavailable`, not `worker_io` (Admin → Storage, or `ops report`).
+
+**Rollback:** `deploy.sh --no-pull` on the previous commit.
+
+**Acceptance:** `report --json` prints JSON; no new `worker_io` codes caused by `ConverterUnavailable` in the worker log.
 
 ## Stages G and H: originals in R2 (not planned)
 
