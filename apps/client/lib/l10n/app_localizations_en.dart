@@ -3940,6 +3940,58 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String downloadAllowance(int used, int limit) {
+    return '$used of $limit downloads of this title used on your plan: one on each device.';
+  }
+
+  @override
+  String get downloadUsedMessage =>
+      'You\'ve already downloaded this on this device with this plan. Renew or change plan to download it again.';
+
+  @override
+  String get downloadsFullMessage =>
+      'This has been downloaded on every device your plan allows. Renew or change plan to download it again.';
+
+  @override
+  String get renewOrChangePlan => 'Renew or change plan';
+
+  @override
+  String get adminDownloadsOf => 'Downloads';
+
+  @override
+  String get adminDownloadsHelp =>
+      'On a paid plan, each device downloads each title once, on as many devices as the plan allows. A new plan or renewal starts again. Reset one only for a support case, such as a lost file.';
+
+  @override
+  String get adminDownloadsNone => 'No downloads on a paid plan.';
+
+  @override
+  String get downloadStateDone => 'Downloaded';
+
+  @override
+  String get downloadStateRunning => 'Downloading';
+
+  @override
+  String get downloadStateReset => 'Reset by an admin';
+
+  @override
+  String get downloadStateLapsed => 'Not finished';
+
+  @override
+  String get resetDownload => 'Reset';
+
+  @override
+  String get resetDownloadTitle => 'Reset this download?';
+
+  @override
+  String resetDownloadMessage(String title, String device) {
+    return '$device can download $title again on this plan.';
+  }
+
+  @override
+  String get downloadResetDone => 'Download reset.';
+
+  @override
   String get findAccounts => 'Find any account';
 
   @override

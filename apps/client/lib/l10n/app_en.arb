@@ -2998,6 +2998,41 @@
       }
     }
   },
+  "downloadAllowance": "{used} of {limit} downloads of this title used on your plan: one on each device.",
+  "@downloadAllowance": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadUsedMessage": "You've already downloaded this on this device with this plan. Renew or change plan to download it again.",
+  "downloadsFullMessage": "This has been downloaded on every device your plan allows. Renew or change plan to download it again.",
+  "renewOrChangePlan": "Renew or change plan",
+  "adminDownloadsOf": "Downloads",
+  "adminDownloadsHelp": "On a paid plan, each device downloads each title once, on as many devices as the plan allows. A new plan or renewal starts again. Reset one only for a support case, such as a lost file.",
+  "adminDownloadsNone": "No downloads on a paid plan.",
+  "downloadStateDone": "Downloaded",
+  "downloadStateRunning": "Downloading",
+  "downloadStateReset": "Reset by an admin",
+  "downloadStateLapsed": "Not finished",
+  "resetDownload": "Reset",
+  "resetDownloadTitle": "Reset this download?",
+  "resetDownloadMessage": "{device} can download {title} again on this plan.",
+  "@resetDownloadMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadResetDone": "Download reset.",
   "findAccounts": "Find any account",
   "findAccountsIntro": "Every account, whether or not it has ever paid. Open one to give free days or see its devices.",
   "searchAccounts": "Search by email, name or account ID",

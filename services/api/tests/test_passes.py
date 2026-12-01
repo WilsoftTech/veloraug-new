@@ -46,6 +46,7 @@ def clear_billing(conn) -> None:
     """No payments, passes, devices or sessions, and the six tiers as
     migration 0007 seeds them."""
     conn.execute("delete from public.playback_sessions")
+    conn.execute("delete from public.download_claims")
     conn.execute("delete from public.devices")
     # Vouchers and their passes name each other: gone in one statement, which
     # the foreign keys check at its end. Migration 0025.

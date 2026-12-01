@@ -67,3 +67,15 @@ The first lists what it would make. Until a film has its files, its Download say
 3. **On an Android phone:** Download a movie and an episode. Check the notification, the progress in the Downloads tab, turning on flight mode part way through and off again, closing the app, and **Open**. Then find the file in the Files app under Downloads/VeloraUG.
 4. On a phone with Android 9 or older, if one is available: the permission question, and refusing it.
 5. With passes required: no pass offers **Choose a plan**, and a removed device can't start a download.
+
+## How many downloads a plan allows (migration 0026)
+
+From December 2026, a **paid** plan allows each title (a movie, or one episode) to be downloaded **once on each device**, on **as many devices as the plan allows**: a 2-device plan gives each title 2 downloads, a 3-device plan 3. A new plan or a renewal starts again. Free days and gift vouchers can't download at all (migrations 0024 and 0025). Admins, and the service with passes off, aren't counted.
+
+- **A claim per download.** Asking for a download takes a place for the title on the plan, held while its grant (a day, never past the plan) can still fetch the file. The database checks each new place under the viewer's pass lock, so two devices at once can't both take the last one.
+- **Done when sent through.** The media gateway counts the bytes it sends. When a response that reaches the last 5% of the file has been delivered in full, it tells the API, and the place is used. Then the same grant fetches nothing more. A download resumed in the middle counts when its last part arrives.
+- **A failed download costs nothing.** A place never reported done is free again when its grant ends. Asking again on the same device before then answers the same place, so a download can be restarted.
+- **Refusals.** `409 download_used_on_device` (this device has this title on this plan) and `409 download_slots_full` (every device the plan allows has it). The app offers **Renew or change plan**.
+- **Support.** An account's page in Admin → Subscriptions lists its downloads. **Reset** frees one place, for example for a lost file.
+
+Limits, by design: the gateway sees what it sends, not what is saved, so a file whose last 5% is never fetched isn't counted. That viewer loses the end of the film, and the place frees after a day. The API and the gateway must both be deployed: an older gateway ignores claims, so places would only be held for a day, never used.

@@ -14,7 +14,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, StringConstraints
 
-from app import devices, passes, ratelimit
+from app import devices, downloads, passes, ratelimit
 from app.auth import VerifiedUser, current_user
 from app.playback import Granter
 from app.viewer_routes import AppDatabase, device_refusal, granter
@@ -262,6 +262,58 @@ def keep_watching(
             {"code": "session_ended", "message": "Playback was stopped."},
         )
     return HeartbeatOut(live=True)
+
+
+class DownloadStatusOut(BaseModel):
+    open: bool
+    # Seconds since 1970: when the claim's grant ends.
+    until: int | None
+
+
+class DownloadDoneOut(BaseModel):
+    completed: bool
+
+
+def _gateway_download(signer: Granter, claim_id: UUID, signature: str | None):
+    if not signer.download_check_valid(claim_id, signature):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not the media gateway.")
+
+
+@router.get("/gateway/downloads/{claim_id}", include_in_schema=False)
+def gateway_download(
+    claim_id: UUID,
+    db: AppDatabase,
+    signer: Annotated[Granter, Depends(granter)],
+    signature: Annotated[
+        str | None, Header(alias="X-Velora-Gateway", max_length=80)
+    ] = None,
+) -> DownloadStatusOut:
+    """The media gateway's question: may this download's grant still fetch
+    its file? Not once the file has been sent through, nor after its end.
+    Only the Worker may ask, and the answer says nothing about the viewer."""
+    _gateway_download(signer, claim_id, signature)
+    with db.anonymous() as conn:
+        open_, until = downloads.gateway_status(conn, claim_id)
+    return DownloadStatusOut(
+        open=open_, until=int(until.timestamp()) if open_ and until else None
+    )
+
+
+@router.post("/gateway/downloads/{claim_id}/complete", include_in_schema=False)
+def gateway_download_done(
+    claim_id: UUID,
+    db: AppDatabase,
+    signer: Annotated[Granter, Depends(granter)],
+    signature: Annotated[
+        str | None, Header(alias="X-Velora-Gateway", max_length=80)
+    ] = None,
+) -> DownloadDoneOut:
+    """The media gateway sent this download's file through: its device has
+    used its download of the title on that pass. Safe to repeat."""
+    _gateway_download(signer, claim_id, signature)
+    with db.anonymous() as conn:
+        done = downloads.complete(conn, claim_id)
+    return DownloadDoneOut(completed=done)
 
 
 @router.get("/gateway/sessions/{session_id}", include_in_schema=False)

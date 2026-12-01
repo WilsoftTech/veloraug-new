@@ -1,0 +1,12 @@
+{
+  "_comment": "0026 download claims: a claimed download grant and the gateway's download checks. Checked by services/api/tests/test_download_allowance.py and services/media_gateway/test/downloads.test.ts. Test-only key.",
+  "key": "test-only-key-never-used-anywhere-real-0123456789",
+  "movie_id": "2f0c1d6e-8a4b-4c3d-9e5f-0a1b2c3d4e5f",
+  "original_id": "7d9e8f10-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+  "claim_id": "5b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+  "expires": 1893456000,
+  "grant": "eyJtIjoiMmYwYzFkNmUtOGE0Yi00YzNkLTllNWYtMGExYjJjM2Q0ZTVmIiwibyI6IjdkOWU4ZjEwLTFhMmItNGMzZC04ZTRmLTVhNmI3YzhkOWUwZiIsImUiOjE4OTM0NTYwMDAsInAiOiJkb3dubG9hZCIsImQiOiI1YjFjMmQzZS00ZjVhLTRiNmMtOGQ3ZS05ZjBhMWIyYzNkNGUifQ.WXGv3oDKbaxvAKjEYvRqbIBOe3zhp-FtuErTbyl9kTU",
+  "check_expires": 1893456060,
+  "check": "1893456060.pzrIz2sUVCTDj_xVbrM4g_-QapkL-tZfMInz90_TKP8",
+  "session_style_check": "1893456060.kBfjF_NFB4U6vVPCJdsAMEOTlvRIYCwDba7-R1ikzdc"
+}

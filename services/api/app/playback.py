@@ -48,6 +48,9 @@ GRANT_SECONDS = 6 * 60 * 60
 SESSION_GRANT_SECONDS = 60 * 60
 # The Worker's question about a session, and how long its signature counts.
 GATEWAY_CONTEXT = b"veloraug-gateway-v1."
+# The gateway's questions about a download's claim (0026): their own
+# context, so a session's question is never a claim's, nor the reverse.
+DOWNLOAD_CHECK_CONTEXT = b"veloraug-gateway-download-v1."
 GATEWAY_SKEW_SECONDS = 120
 PLAYLIST = "master.m3u8"
 # Downloads: a grant with no playback session, so a download never takes a
@@ -74,8 +77,11 @@ def sign_grant(
     expires: int,
     purpose: GrantPurpose = "playback",
     session_id: UUID | None = None,
+    claim_id: UUID | None = None,
 ) -> str:
-    """The grant text. `expires` is in seconds since 1970, UTC."""
+    """The grant text. `expires` is in seconds since 1970, UTC. A download
+    on a paid pass carries its claim, "d", which the gateway reports done
+    once the file has been sent through."""
     claims: dict[str, object] = {
         "m": str(item_id),
         "o": str(original_id),
@@ -84,6 +90,10 @@ def sign_grant(
     }
     if session_id is not None:
         claims["s"] = str(session_id)
+    if claim_id is not None:
+        if purpose != "download":
+            raise ValueError("Only a download carries a claim")
+        claims["d"] = str(claim_id)
     payload = _b64(json.dumps(claims, separators=(",", ":")).encode())
     signature = hmac.new(key, GRANT_CONTEXT + payload.encode(), hashlib.sha256)
     return f"{payload}.{_b64(signature.digest())}"
@@ -110,6 +120,7 @@ class Granter:
         session_id: UUID | None = None,
         seconds: int | None = None,
         purpose: GrantPurpose = "playback",
+        claim_id: UUID | None = None,
     ) -> Playback:
         """A grant for GRANT_SECONDS, or until `until` if that's sooner: the
         end of the viewer's pass, Step 10B. One bound to a playback session
@@ -127,6 +138,7 @@ class Granter:
             expires=expires,
             purpose=purpose,
             session_id=session_id,
+            claim_id=claim_id,
         )
         return Playback(
             playlist_url=f"{self._gateway}/v1/{token}/{PLAYLIST}",
@@ -154,6 +166,17 @@ class Granter:
         GATEWAY_SKEW_SECONDS ahead."""
         return verify_gateway_check(
             self._key, session_id, signature, int(self._clock())
+        )
+
+    def download_check_valid(self, claim_id: UUID, signature: str | None) -> bool:
+        """Whether the Worker signed this question about this download's
+        claim, as gateway_check_valid, under DOWNLOAD_CHECK_CONTEXT."""
+        return verify_gateway_check(
+            self._key,
+            claim_id,
+            signature,
+            int(self._clock()),
+            context=DOWNLOAD_CHECK_CONTEXT,
         )
 
     def image_url(self, path: str) -> str:
@@ -200,14 +223,22 @@ def ready_original(conn: psycopg.Connection, item_id: UUID) -> UUID | None:
     return row[0] if row else None
 
 
-def sign_gateway_check(key: bytes, session_id: UUID, expires: int) -> str:
-    """What the Worker sends in X-Velora-Gateway to ask about a session."""
-    message = GATEWAY_CONTEXT + f"{session_id}.{expires}".encode()
+def sign_gateway_check(
+    key: bytes, session_id: UUID, expires: int, *, context: bytes = GATEWAY_CONTEXT
+) -> str:
+    """What the Worker sends in X-Velora-Gateway to ask about a session, or
+    with DOWNLOAD_CHECK_CONTEXT about a download's claim."""
+    message = context + f"{session_id}.{expires}".encode()
     return f"{expires}.{_b64(hmac.new(key, message, hashlib.sha256).digest())}"
 
 
 def verify_gateway_check(
-    key: bytes, session_id: UUID, header: str | None, now: int
+    key: bytes,
+    session_id: UUID,
+    header: str | None,
+    now: int,
+    *,
+    context: bytes = GATEWAY_CONTEXT,
 ) -> bool:
     if not header or len(header) > 80 or "." not in header:
         return False
@@ -217,5 +248,7 @@ def verify_gateway_check(
     expires = int(expires_text)
     if expires <= now or expires > now + GATEWAY_SKEW_SECONDS:
         return False
-    expected = sign_gateway_check(key, session_id, expires).partition(".")[2]
+    expected = sign_gateway_check(key, session_id, expires, context=context).partition(
+        "."
+    )[2]
     return hmac.compare_digest(expected, given)

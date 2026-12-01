@@ -43,10 +43,16 @@ class DownloadGrant {
     required this.grant,
     required this.fileName,
     this.qualities,
+    this.allowance,
   });
 
   /// Null when an older API lists qualities in the master playlist.
   final List<VideoQuality>? qualities;
+
+  /// On a paid plan: this title's downloads used on this plan, this one
+  /// included, of those the plan allows: (used, limit). Null when they
+  /// aren't counted.
+  final (int, int)? allowance;
 
   final PlaybackGrant grant;
 
@@ -156,6 +162,14 @@ enum PlaybackFailure {
 
   /// 409 `stream_limit`: every stream the plan allows is in use elsewhere.
   streamLimit,
+
+  /// 409 `download_used_on_device`: this device has downloaded this title
+  /// on this plan already.
+  downloadUsed,
+
+  /// 409 `download_slots_full`: this title has been downloaded on every
+  /// device the plan allows.
+  downloadsFull,
 
   /// 429 `device_switch_limit`: too many devices added in 30 days.
   deviceSwitchLimit,
@@ -309,9 +323,14 @@ class PlaybackApi {
     if (heights != null && heights is! List) {
       throw const PlaybackException(PlaybackFailure.unexpected);
     }
+    final allowance = switch ((answer.json as Map)['allowance']) {
+      {'used': final int used, 'limit': final int limit} => (used, limit),
+      _ => null,
+    };
     return DownloadGrant(
       grant: grant,
       fileName: name,
+      allowance: allowance,
       qualities: heights is List
           ? [
               for (final height in heights.whereType<int>())
@@ -533,6 +552,8 @@ PlaybackFailure? playbackFailureFor(ApiAnswer answer) =>
       409 => switch (answer.code) {
         'device_limit' => PlaybackFailure.deviceLimit,
         'stream_limit' => PlaybackFailure.streamLimit,
+        'download_used_on_device' => PlaybackFailure.downloadUsed,
+        'download_slots_full' => PlaybackFailure.downloadsFull,
         _ => PlaybackFailure.notReady,
       },
       429 =>
@@ -603,6 +624,8 @@ String playbackFailureMessage(AppLocalizations l, PlaybackFailure failure) =>
       PlaybackFailure.notReady => l.notReadyToWatch,
       PlaybackFailure.deviceLimit => l.deviceLimitMessage,
       PlaybackFailure.streamLimit => l.streamLimitMessage,
+      PlaybackFailure.downloadUsed => l.downloadUsedMessage,
+      PlaybackFailure.downloadsFull => l.downloadsFullMessage,
       PlaybackFailure.deviceSwitchLimit => l.deviceSwitchLimitMessage,
       PlaybackFailure.tooMany => l.tooManyAttempts,
       PlaybackFailure.busy => l.busy,

@@ -632,6 +632,27 @@ class AccountSearchPage {
   final bool hasMore;
 }
 
+/// A download on a paid plan, for support: 0026.
+class AdminDownload {
+  const AdminDownload({
+    required this.id,
+    required this.title,
+    required this.deviceLabel,
+    required this.state,
+    required this.createdAt,
+    this.completedAt,
+  });
+
+  final String id;
+  final String title;
+  final String deviceLabel;
+
+  /// pending, completed, expired or reset.
+  final String state;
+  final DateTime createdAt;
+  final DateTime? completedAt;
+}
+
 class AccountBilling {
   const AccountBilling({
     required this.userId,
@@ -640,9 +661,13 @@ class AccountBilling {
     this.payments = const [],
     this.grants = const [],
     this.devices = const [],
+    this.downloads = const [],
   });
 
   final String userId;
+
+  /// Downloads on paid plans, newest first.
+  final List<AdminDownload> downloads;
 
   /// Null when Neon Auth has no such account.
   final AccountInfo? info;
@@ -1648,6 +1673,15 @@ class AdminApi {
     redeemedAt: row['redeemed_at'] == null ? null : _time(row['redeemed_at']),
   );
 
+  /// Frees one download's place, for a support case: that device can
+  /// download that title again on that plan.
+  Future<void> resetDownload(String userId, String downloadId) async {
+    await _send(
+      'POST',
+      '/billing/users/${_id(userId)}/downloads/${_id(downloadId)}/reset',
+    );
+  }
+
   /// A gift voucher for each account, each emailed its own code.
   Future<List<AdminVoucher>> createVouchers(
     List<String> userIds, {
@@ -1742,6 +1776,19 @@ class AdminApi {
             reason: _need<String>(row['reason']),
             createdAt: _time(row['created_at']),
             grantedByEmail: _maybe<String>(row['granted_by_email']),
+          ),
+      ],
+      downloads: [
+        for (final row in _rows(json['downloads'] ?? const <Object?>[]))
+          AdminDownload(
+            id: _need<String>(row['id']),
+            title: _need<String>(row['title']),
+            deviceLabel: _need<String>(row['device_label']),
+            state: _need<String>(row['state']),
+            createdAt: _time(row['created_at']),
+            completedAt: row['completed_at'] == null
+                ? null
+                : _time(row['completed_at']),
           ),
       ],
       devices: [

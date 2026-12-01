@@ -69,10 +69,17 @@ class DownloadFile {
 
 /// What can be downloaded of one item: each quality's file, highest first.
 class DownloadOffer {
-  const DownloadOffer({required this.itemId, required this.files});
+  const DownloadOffer({
+    required this.itemId,
+    required this.files,
+    this.allowance,
+  });
 
   final String itemId;
   final List<DownloadFile> files;
+
+  /// On a paid plan: (used, limit) for this title, this download included.
+  final (int, int)? allowance;
 }
 
 /// Where a download on the phone has got to, as Android says.
@@ -342,7 +349,11 @@ class Downloads extends ChangeNotifier {
     if (files.isEmpty) {
       throw const PlaybackException(PlaybackFailure.notReady);
     }
-    return DownloadOffer(itemId: itemId, files: files);
+    return DownloadOffer(
+      itemId: itemId,
+      files: files,
+      allowance: grant.allowance,
+    );
   }
 
   DownloadFile _file(DownloadGrant grant, VideoQuality quality) {

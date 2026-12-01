@@ -7,7 +7,7 @@ docs/step-09a-vj-catalogue-plan.md, section 5. The routes from Milestone 6,
 
 import logging
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -25,7 +25,17 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints
 from starlette.background import BackgroundTask
 
-from app import account, audit, devices, discovery, passes, playback, ratelimit, viewer
+from app import (
+    account,
+    audit,
+    devices,
+    discovery,
+    downloads,
+    passes,
+    playback,
+    ratelimit,
+    viewer,
+)
 from app.auth import VerifiedUser, current_user
 from app.db import Database
 from app.images import ImageUrls
@@ -533,6 +543,11 @@ def grant_playback(
 DEVICE_REQUIRED = "Register this device to watch on it."
 
 
+class AllowanceOut(BaseModel):
+    used: int
+    limit: int
+
+
 class DownloadOut(BaseModel):
     heights: list[int]
     playlist_url: str
@@ -540,6 +555,10 @@ class DownloadOut(BaseModel):
     # Each quality's file is <quality>/download.mp4 beside the playlist. The
     # app adds ?name=<file_name> - <quality>.mp4 to it.
     file_name: str
+    # On a paid pass: the places taken for this title on this pass, this
+    # download's included, of those the pass allows (0026). None when
+    # downloads aren't counted: passes off, or an admin.
+    allowance: AllowanceOut | None = None
 
 
 def _check_download(
@@ -548,7 +567,8 @@ def _check_download(
     """With passes required, and not an admin: a running pass (402) that
     allows downloads, a payment's, not free days (403 `watch_only`), this
     device registered (403 `device_required`) and no more devices than the
-    pass allows (409 `device_limit`). Answers the pass, or None."""
+    pass allows (409 `device_limit`). Answers the pass and the device, or
+    None."""
     if not settings.passes_required or passes.is_admin(conn, user_id):
         return None
     entitlement = passes.current_entitlement(conn, user_id, now)
@@ -568,7 +588,7 @@ def _check_download(
         devices.check_device_limit(conn, entitlement)
     except devices.DeviceProblem as problem:
         raise device_refusal(problem) from None
-    return entitlement
+    return entitlement, device
 
 
 @router.post(
@@ -578,7 +598,11 @@ def _check_download(
         402: {"description": NEEDS_PASS},
         403: {"description": "This device isn't registered, or was removed."},
         404: {"description": NOT_AVAILABLE},
-        409: {"description": NOT_READY + " Or a device limit."},
+        409: {
+            "description": NOT_READY
+            + " Or a device limit, or this title's downloads on this pass are"
+            " used: `download_used_on_device` or `download_slots_full`."
+        },
         429: {"description": "Too many requests."},
         503: {"description": "Busy, or playback isn't set up."},
     },
@@ -600,7 +624,11 @@ def grant_download(
     download takes no stream, and the browser's or Android's own downloader,
     which can't renew a grant, fetches the file. So it lasts
     DOWNLOAD_GRANT_SECONDS, and no later than the pass. Once downloaded, the
-    file is the viewer's: nothing checks it again."""
+    file is the viewer's: nothing checks it again.
+
+    On a paid pass, each device downloads each title once, on at most as
+    many devices as the pass allows: see app/downloads.py. Asking again on
+    the same device before the download is done answers the same claim."""
     settings = request.app.state.settings
     limiter = request.app.state.rate_limiter
     limiter.check("playback", str(user.user_id), ratelimit.PLAYBACK)
@@ -610,11 +638,38 @@ def grant_download(
         original = playback.ready_original(conn, item_id) if visible else None
         entitlement = None
         name = None
+        claim = None
         if visible and original is not None:
-            entitlement = _check_download(
+            checked = _check_download(
                 conn, user.user_id, settings, device_credential, now
             )
             name = viewer.download_name(conn, item_id)
+            if checked is not None:
+                entitlement, device = checked
+                until = min(
+                    now + timedelta(seconds=playback.DOWNLOAD_GRANT_SECONDS),
+                    entitlement.ends_at,
+                )
+                try:
+                    claim = downloads.claim(
+                        conn,
+                        user_id=user.user_id,
+                        entitlement=entitlement,
+                        device=device,
+                        item_id=item_id,
+                        title=name,
+                        until=until,
+                    )
+                except downloads.DownloadRefused as refused:
+                    raise HTTPException(
+                        status.HTTP_409_CONFLICT,
+                        {
+                            "code": refused.code,
+                            "message": str(refused),
+                            "used": refused.allowance.used,
+                            "limit": refused.allowance.limit,
+                        },
+                    ) from None
             heights = [
                 row[0]
                 for row in conn.execute(
@@ -630,9 +685,10 @@ def grant_download(
     grant = granter.grant(
         item_id,
         original,
-        until=entitlement.ends_at if entitlement else None,
+        until=claim.expires_at if claim else None,
         seconds=playback.DOWNLOAD_GRANT_SECONDS,
         purpose="download",
+        claim_id=claim.id if claim else None,
     )
     audit.event("grant.download_issued", item_id=item_id)
     playback_logger.info("Download granted for item %s", item_id)
@@ -641,6 +697,9 @@ def grant_download(
         expires_at=grant.expires_at,
         file_name=name,
         heights=heights,
+        allowance=AllowanceOut(used=claim.allowance.used, limit=claim.allowance.limit)
+        if claim
+        else None,
     )
 
 
