@@ -1911,4 +1911,13 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # `python -m app.media_worker` runs this file as __main__, and main()'s
+    # converter client then imports app.media_worker again: a second copy of
+    # every class here. The worker's `except ConversionFailed` was this copy's
+    # class, and what the converter raised was the other's, so it was never
+    # caught: a converter restart, or the disk filling mid-conversion, read
+    # as "an unexpected error" and counted against the film. Found by the
+    # staging recovery tests. Running the imported copy's main() leaves one.
+    import app.media_worker
+
+    app.media_worker.main()

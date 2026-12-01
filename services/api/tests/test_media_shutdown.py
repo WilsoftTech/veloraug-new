@@ -381,3 +381,22 @@ def test_deploy_is_told_when_the_queue_cant_be_read():
     assert failed.returncode == 1
     assert failed.stdout.startswith("Couldn't read the media queue (")
     assert "wrong" not in failed.stdout + failed.stderr
+
+
+# runpy warns that it is re-running a module already imported: that is the
+# production start-up this test copies.
+@pytest.mark.filterwarnings("ignore:'app.media_worker' found in sys.modules")
+def test_run_as_a_module_the_worker_has_one_copy_of_its_classes(monkeypatch):
+    # The production command is `python -m app.media_worker`. Run that way,
+    # the file is __main__ and the converter client imports app.media_worker
+    # again; the worker must run the imported copy, or its exception classes
+    # differ from the converter client's and its handlers miss them.
+    import runpy
+
+    ran = []
+    monkeypatch.setattr(media_worker, "main", lambda: ran.append(True))
+
+    runpy.run_module("app.media_worker", run_name="__main__")
+
+    assert ran == [True]
+    assert media_converter.ConversionFailed is media_worker.ConversionFailed

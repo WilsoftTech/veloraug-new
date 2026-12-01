@@ -573,3 +573,31 @@ def test_requeue_takes_only_failed_originals_with_a_complete_source(
     assert requeue(media_database, [whole]) == 1
     assert lifecycle(owner_url, whole)[:3] == ("received", 0, None)
     assert [row(owner_url, i)[0] for i in (cut, gone, other)] == ["failed"] * 3
+
+
+@needs_database
+def test_the_storage_report_can_be_read_as_json(
+    owner_url, media_database, folders, quiet_queue, monkeypatch, capsys
+):
+    # Found by the staging recovery tests: sum() over bigint is numeric in
+    # Postgres, which json.dumps refused, so report --json always crashed.
+    import json
+
+    from app.media_ops import main
+    from tests.db_support import url_for
+    from tests.test_media_worker import MEDIA_PASSWORD
+
+    uploads, output = folders
+    new_original(owner_url, uploads, size=1234)
+    monkeypatch.setenv(
+        "VELORAUG_MEDIA_DATABASE_URL", url_for("veloraug_media", MEDIA_PASSWORD)
+    )
+    monkeypatch.setenv("VELORAUG_MEDIA_UPLOAD_DIR", str(uploads))
+    monkeypatch.setenv("VELORAUG_MEDIA_OUTPUT_DIR", str(output))
+
+    assert main(["report", "--json", "--entries"]) == 0
+
+    report = json.loads(capsys.readouterr().out)
+    received = [row for row in report["queue"] if row[0] == "received"]
+    assert received and received[0][3] >= 1234
+    assert [e["category"] for e in report["entries"]] == ["needed"]
