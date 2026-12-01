@@ -31,11 +31,12 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 > The brief's later phases are on stacked branches too, none deployed:
 > - the FFmpeg benchmarks, brief Phase 7: [FFMPEG_BENCHMARKS.md](../operations/FFMPEG_BENCHMARKS.md), #42;
 > - the security review and test coverage, brief Phases 10 and 11: [MEDIA_SECURITY_REVIEW.md](MEDIA_SECURITY_REVIEW.md) and [MEDIA_TEST_COVERAGE.md](MEDIA_TEST_COVERAGE.md), #43;
-> - safer deploys, Phase 1 item 6: the worker hands back what it holds on SIGTERM, and `deploy.sh` checks media work before restarting, with `--media-wait` and `--media-now`. Runbook §10, rollout Stage W, #44.
+> - safer deploys, Phase 1 item 6: the worker hands back what it holds on SIGTERM, and `deploy.sh` checks media work before restarting, with `--media-wait` and `--media-now`. Runbook §10, rollout Stage W, #44;
+> - Phase 8, recovery and load tests, on a free local stand-in for production: 16 scenarios pass. It found two bugs, both fixed: the worker never caught the converter's errors by type (F1), and `ops report --json` crashed (F2). [STAGING_RECOVERY_TESTS.md](../operations/STAGING_RECOVERY_TESTS.md), #45.
 >
 > Still open:
 > - Phase 2: not planned, by the owner's decision of 29 November 2026.
-> - Phase 8: needs a staging stack.
+> - Phase 8's parts a local stand-in can't do: real R2 and Neon, the ARM server, 100 real films and 24 hours. Listed in STAGING_RECOVERY_TESTS.md.
 >
 > How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md). Recovering failed conversions is in [TRANSCODING_RECOVERY.md](../operations/TRANSCODING_RECOVERY.md), and backups and restores in [MEDIA_BACKUP_AND_RECOVERY.md](../operations/MEDIA_BACKUP_AND_RECOVERY.md).
 

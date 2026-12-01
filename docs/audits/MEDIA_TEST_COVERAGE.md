@@ -48,6 +48,6 @@ Container lockdown (Phase 10, S2) is checked by `test_media_containers.py`. Safe
 
 ## What these tests don't do
 
-- **Kill real processes.** Termination is simulated: an expired lease, an exception partway, or a half-sent object. Killing real containers at each stage (remediation plan Phase 8) needs a staging stack with its own bucket and Neon branch.
+- **Kill real processes.** Termination is simulated here: an expired lease, an exception partway, or a half-sent object. Real containers are killed at each stage by the staging recovery tests (#45), on a local stand-in for production: [STAGING_RECOVERY_TESTS.md](../operations/STAGING_RECOVERY_TESTS.md). They found a bug these tests couldn't, since they import the worker normally rather than run it with `python -m`.
 - **Talk to R2.** The in-memory bucket behaves like R2 for what the code uses. The real bucket is checked by `scripts/check_r2.py` (9/9 on `veloraug-dev`).
 - **Play video.** Playback tests check grants and states. Players on web and Android were last checked by hand.

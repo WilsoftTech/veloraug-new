@@ -73,7 +73,8 @@ def queue_summary(database: Database) -> list[tuple]:
         return conn.execute(
             """
             select state, coalesce(failure_code, '-'), count(*),
-                   coalesce(sum(size_bytes), 0),
+                   -- bigint, not sum()'s numeric, which --json can't write.
+                   coalesce(sum(size_bytes), 0)::bigint,
                    min(created_at)
             from public.media_originals
             where state <> 'removed'
