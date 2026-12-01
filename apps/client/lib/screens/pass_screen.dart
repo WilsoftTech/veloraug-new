@@ -58,6 +58,9 @@ String passFailureMessage(AppLocalizations l, PassFailure failure) =>
       PassFailure.notForSale => l.passNotForSale,
       PassFailure.checkoutEnded => l.paymentsUnavailable,
       PassFailure.needsContact => l.phoneNotValid,
+      PassFailure.giftUsed => l.giftUsed,
+      PassFailure.giftExpired => l.giftExpired,
+      PassFailure.giftWithdrawn => l.giftWithdrawn,
       PassFailure.tooMany => l.tooManyAttempts,
       PassFailure.unavailable => l.paymentsUnavailable,
       PassFailure.unreachable => l.unreachable,
@@ -189,7 +192,11 @@ class _MembershipSectionState extends State<MembershipSection> {
       children: [
         badges,
         Text(
-          current.freeDays ? l.freeDaysName : current.planName,
+          current.freeDays
+              ? l.freeDaysName
+              : current.gift
+              ? l.giftName
+              : current.planName,
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -222,7 +229,11 @@ class _MembershipSectionState extends State<MembershipSection> {
           _Fact(
             Icons.schedule,
             l.membershipQueued(
-              next.freeDays ? l.freeDaysName : next.planName,
+              next.freeDays
+                  ? l.freeDaysName
+                  : next.gift
+                  ? l.giftName
+                  : next.planName,
               formatDay(context, next.startsAt),
             ),
           ),

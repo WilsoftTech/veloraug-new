@@ -2879,6 +2879,125 @@
   "freeDaysName": "Free days",
   "watchOnlyFact": "Watch only: no downloads",
   "watchOnlyMessage": "Free days are for watching only. Choose a plan to download.",
+  "giftName": "Gift",
+  "noticeGiftTitle": "A gift for you",
+  "giftsTitle": "Gifts",
+  "giftsNone": "No gifts yet.",
+  "giftsCouldNotLoad": "Couldn't load your gifts",
+  "giftLine": "{days, plural, =1{1 day} other{{days} days}} of {plan}",
+  "@giftLine": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "giftStateAvailable": "Ready to redeem",
+  "giftStateRedeemed": "Redeemed",
+  "giftStateExpired": "Expired",
+  "giftStateWithdrawn": "Withdrawn",
+  "giftRedeemBy": "Redeem by {date}",
+  "@giftRedeemBy": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "giftWatchOnly": "The days start when you redeem, after any plan you have now. For watching only, not downloading.",
+  "giftRedeem": "Redeem",
+  "giftCode": "Gift code",
+  "giftCodeHelp": "Got a gift code by email? Enter it here.",
+  "giftCodeNeeded": "Enter the code from your gift's email.",
+  "giftCodeWrong": "That code isn't right, or isn't for this account. Check it, or redeem your gift above.",
+  "giftRedeemed": "Gift redeemed: watch from {start} until {end}.",
+  "@giftRedeemed": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "giftUsed": "This gift has already been redeemed.",
+  "giftExpired": "This gift's redeem-by date has passed.",
+  "giftWithdrawn": "This gift was withdrawn.",
+  "notificationGiftReceived": "You've been given a gift: {plan}. Redeem it in Plans & membership.",
+  "@notificationGiftReceived": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "vouchersTitle": "Gift vouchers",
+  "vouchersNone": "No vouchers.",
+  "voucherIntro": "Each account gets its own voucher, emailed with a code. The days start when they redeem it, after any plan they have, and are for watching only, on the device and stream limits in Settings.",
+  "voucherGiftTo": "{count, plural, =1{Gift a voucher} other{Gift a voucher to {count} accounts}}",
+  "@voucherGiftTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "voucherGiftOne": "Gift a voucher",
+  "voucherRedeemWithin": "Days to redeem it in, 1 to 365",
+  "voucherNote": "Note for the email (optional)",
+  "voucherNoteHelp": "Shown to the account holder, such as why it's given.",
+  "voucherSend": "Make and email",
+  "vouchersMade": "{count, plural, =1{1 voucher made. Its email is on its way.} other{{count} vouchers made. Their emails are on their way.}}",
+  "@vouchersMade": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "voucherMade": "Made {date}",
+  "@voucherMade": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "voucherRedeemedOn": "Redeemed {date}",
+  "@voucherRedeemedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "voucherEmailSent": "Email sent",
+  "voucherEmailFailedShort": "Email failed, trying again",
+  "voucherEmailWaiting": "Email waiting",
+  "voucherResend": "Resend email",
+  "voucherResendTitle": "Resend this voucher's email?",
+  "voucherResendMessage": "It's sent with a new code. The code in any earlier email stops working.",
+  "voucherResent": "Email sent again, with a new code.",
+  "voucherEmailFailed": "The email couldn't be sent. It will be tried again.",
+  "voucherRevoke": "Withdraw",
+  "voucherRevokeTitle": "Withdraw this voucher?",
+  "voucherRevokeMessage": "It can't be redeemed after this. This can't be undone.",
+  "voucherRevoked": "Voucher withdrawn.",
+  "chooseForVoucher": "Choose for a gift voucher",
+  "clearChosen": "Clear choice",
+  "passGift": "Gift voucher",
+  "accountAccessGift": "Gift until {date}",
+  "@accountAccessGift": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "findAccounts": "Find any account",
   "findAccountsIntro": "Every account, whether or not it has ever paid. Open one to give free days or see its devices.",
   "searchAccounts": "Search by email, name or account ID",

@@ -250,6 +250,11 @@ with events as (
   left join public.pass_plans pp on pp.id = s.plan_id
   where s.user_id = %(user)s and s.revoked_at is null and s.ends_at <= %(now)s
   union all
+  select 'gift.received:' || v.id, 'gift_received', v.created_at,
+         pp.display_name, null
+  from public.vouchers v join public.pass_plans pp on pp.id = v.plan_id
+  where v.recipient = %(user)s and v.revoked_at is null
+  union all
   select 'device.removed:' || d.id, 'device_removed', d.revoked_at, null, d.label
   from public.devices d
   where d.user_id = %(user)s and d.revoked_by = 'admin'

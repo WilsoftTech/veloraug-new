@@ -73,6 +73,7 @@ enum NotificationKind {
   passEnding,
   passEnded,
   deviceRemoved,
+  giftReceived,
 }
 
 /// One notification in the inbox, built by the API from a real event.
@@ -469,6 +470,7 @@ class AccountApi {
     'pass_ending': NotificationKind.passEnding,
     'pass_ended': NotificationKind.passEnded,
     'device_removed': NotificationKind.deviceRemoved,
+    'gift_received': NotificationKind.giftReceived,
   };
 }
 

@@ -42,6 +42,7 @@ class Entitlement {
     required this.maxDevices,
     required this.maxStreams,
     this.freeDays = false,
+    this.gift = false,
     this.canDownload = true,
   });
 
@@ -55,8 +56,32 @@ class Entitlement {
   /// Free days an admin gave, not a payment's pass.
   final bool freeDays;
 
+  /// A gift voucher redeemed.
+  final bool gift;
+
   /// Only a paid plan downloads: free days are for watching only.
   final bool canDownload;
+}
+
+enum GiftState { available, redeemed, expired, withdrawn }
+
+/// Days an admin gave the viewer, to redeem: a gift voucher.
+class Gift {
+  const Gift({
+    required this.id,
+    required this.planName,
+    required this.days,
+    required this.redeemBy,
+    required this.state,
+    this.note,
+  });
+
+  final String id;
+  final String planName;
+  final int days;
+  final DateTime redeemBy;
+  final GiftState state;
+  final String? note;
 }
 
 /// The viewer's membership, Step 10C and Milestone 10.
@@ -194,6 +219,15 @@ enum PassFailure {
 
   /// 422: no email or phone, or one that isn't valid.
   needsContact,
+
+  /// 409 `redeemed`: the gift has been redeemed already.
+  giftUsed,
+
+  /// 409 `expired`: the gift's redeem-by date has passed.
+  giftExpired,
+
+  /// 409 `revoked`: the gift was withdrawn.
+  giftWithdrawn,
 
   /// 429: too many attempts.
   tooMany,
@@ -409,6 +443,56 @@ extension PassRequests on PlaybackApi {
     ];
   }
 
+  /// The viewer's gifts, newest first.
+  Future<List<Gift>> myGifts() async {
+    final json = await _passJson('GET', '/api/v1/me/gifts');
+    if (json is! List) throw const PassException(PassFailure.unexpected);
+    return [
+      for (final row in json)
+        if (row case {
+          'id': final String id,
+          'plan_name': final String planName,
+          'days': final int days,
+          'redeem_by': final String redeemBy,
+          'state': final String state,
+        })
+          if (DateTime.tryParse(redeemBy) case final by?)
+            Gift(
+              id: id,
+              planName: planName,
+              days: days,
+              redeemBy: by.toUtc(),
+              note: _string(row['note']),
+              state: switch (state) {
+                'available' => GiftState.available,
+                'redeemed' => GiftState.redeemed,
+                'expired' => GiftState.expired,
+                _ => GiftState.withdrawn,
+              },
+            ),
+    ];
+  }
+
+  /// Redeems one of the viewer's gifts. Answers the pass it made.
+  Future<Entitlement> redeemGift(String giftId) async => _redeemed(
+    await _passJson(
+      'POST',
+      '/api/v1/me/gifts/${Uri.encodeComponent(giftId)}/redeem',
+    ),
+  );
+
+  /// Redeems a gift by the code its email gave. 404 ([PassFailure.notFound])
+  /// when the code isn't right, or isn't for this account.
+  Future<Entitlement> redeemGiftCode(String code) async => _redeemed(
+    await _passJson('POST', '/api/v1/me/gifts/redeem', body: {'code': code}),
+  );
+
+  Entitlement _redeemed(Object? json) => switch (json) {
+    {'entitlement': final Object? made} =>
+      _entitlement(made) ?? (throw const PassException(PassFailure.unexpected)),
+    _ => throw const PassException(PassFailure.unexpected),
+  };
+
   Future<void> stopSession(String sessionId) async {
     await _passJson(
       'DELETE',
@@ -435,6 +519,9 @@ extension PassRequests on PlaybackApi {
       401 => PassFailure.signedOut,
       404 => PassFailure.notFound,
       409 when answer.code == 'checkout_ended' => PassFailure.checkoutEnded,
+      409 when answer.code == 'redeemed' => PassFailure.giftUsed,
+      409 when answer.code == 'expired' => PassFailure.giftExpired,
+      409 when answer.code == 'revoked' => PassFailure.giftWithdrawn,
       409 => PassFailure.notForSale,
       422 => PassFailure.needsContact,
       429 => PassFailure.tooMany,
@@ -464,6 +551,7 @@ Entitlement? _entitlement(Object? value) => switch (value) {
         maxDevices: devices,
         maxStreams: streams,
         freeDays: (value as Map)['kind'] == 'free_days',
+        gift: value['kind'] == 'gift',
         canDownload: value['can_download'] != false,
       ),
       _ => null,

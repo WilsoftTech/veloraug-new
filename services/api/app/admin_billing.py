@@ -171,6 +171,8 @@ class AdminPass(BaseModel):
     grant_id: UUID | None = None
     # Only a payment's pass allows downloads. Free days are watch-only.
     can_download: bool = True
+    # A gift voucher's pass: 0025.
+    voucher_id: UUID | None = None
 
 
 class AdminGrant(BaseModel):
@@ -213,8 +215,9 @@ class AccountInfo(BaseModel):
     banned: bool
 
 
-# What an account has now: a payment's pass, an admin's free days, or none.
-Access = Literal["paid", "free_days", "none"]
+# What an account has now: a payment's pass, an admin's free days, a gift
+# voucher redeemed, or none.
+Access = Literal["paid", "free_days", "gift", "none"]
 
 
 class AccountRow(AccountInfo):
@@ -566,7 +569,8 @@ def find_accounts(
             for row in conn.execute(
                 """
                 select distinct on (s.user_id) s.user_id,
-                  s.payment_id is not null,
+                  case when s.payment_id is not null then 'paid'
+                    when s.grant_id is not null then 'free_days' else 'gift' end,
                   coalesce(p.plan_name, pp.display_name), s.ends_at
                 from public.passes s
                 left join public.payments p on p.id = s.payment_id
@@ -590,12 +594,12 @@ def find_accounts(
     audit.event("admin.accounts_searched", admin_id=user.user_id, count=len(found))
     accounts = []
     for row in found:
-        paid, plan_name, ends_at = current.get(row[0], (None, None, None))
+        kind, plan_name, ends_at = current.get(row[0], ("none", None, None))
         accounts.append(
             AccountRow(
                 **_account_info(row).model_dump(),
                 user_id=row[0],
-                access="none" if paid is None else "paid" if paid else "free_days",
+                access=kind,
                 plan_name=plan_name,
                 ends_at=ends_at,
                 active_devices=device_counts.get(row[0], 0),
@@ -618,7 +622,7 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
             select s.id, s.payment_id, s.plan_id,
               coalesce(p.plan_name, pp.display_name), s.starts_at,
               s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
-              s.can_download
+              s.can_download, s.voucher_id
             from public.passes s left join public.payments p on p.id = s.payment_id
         left join public.pass_plans pp on pp.id = s.plan_id
             where s.user_id = %s order by s.starts_at desc limit 50
@@ -925,7 +929,7 @@ def _detail(conn: psycopg.Connection, payment_id: UUID) -> PaymentDetail:
         """
         select s.id, s.payment_id, s.plan_id, %s, s.starts_at, s.ends_at,
           s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
-              s.can_download
+              s.can_download, s.voucher_id
         from public.passes s where s.payment_id = %s
         """,
         (payment.plan_name, payment_id),
@@ -1047,7 +1051,7 @@ def grant_days(
             """
             select s.id, s.payment_id, s.plan_id, pp.display_name, s.starts_at,
               s.ends_at, s.max_devices, s.max_streams, s.revoked_at, s.grant_id,
-              s.can_download
+              s.can_download, s.voucher_id
             from public.passes s join public.pass_plans pp on pp.id = s.plan_id
             where s.id = %s
             """,

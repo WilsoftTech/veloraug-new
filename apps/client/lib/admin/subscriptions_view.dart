@@ -16,6 +16,7 @@ import 'admin_common.dart';
 import 'payment_sheet.dart';
 import 'revenue_chart.dart';
 import 'save_file.dart';
+import 'vouchers_admin.dart';
 
 /// Searches wait this long after typing stops.
 const Duration billingSearchDelay = Duration(milliseconds: 400);
@@ -71,6 +72,10 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   final _accountSearch = TextEditingController();
   Timer? _accountDelay;
   int _accountGeneration = 0;
+
+  /// Accounts chosen for a gift voucher, kept across searches.
+  final _chosen = <String>{};
+  int _vouchersMade = 0;
 
   @override
   void didChangeDependencies() {
@@ -200,6 +205,27 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
         SnackBar(content: Text(adminFailureMessage(context.l10n, error))),
       );
     }
+  }
+
+  Future<void> _giftChosen() async {
+    final plans = [
+      for (final p in _plans ?? const <AdminPassPlan>[])
+        if (!p.legacy) p,
+    ];
+    if (plans.isEmpty || _chosen.isEmpty) return;
+    final l = context.l10n;
+    final made = await showVoucherDialog(
+      context,
+      userIds: _chosen.toList(),
+      plans: plans,
+    );
+    if (made == null || !mounted) return;
+    setState(() {
+      _chosen.clear();
+      _vouchersMade++;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l.vouchersMade(made.length))));
   }
 
   void _filterPayments(void Function() change) {
@@ -340,6 +366,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
         _paymentsSection(l, plans),
         _subscribersSection(l),
         _accountsSection(l),
+        VouchersSection(refresh: _vouchersMade),
         _plansSection(l, plans),
         if (_changes.isNotEmpty)
           AdminSection(
@@ -577,6 +604,23 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
       title: l.findAccounts,
       children: [
         Text(l.findAccountsIntro),
+        if (_chosen.isNotEmpty)
+          Wrap(
+            spacing: VeloraSpacing.sm,
+            runSpacing: VeloraSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              VeloraButton(
+                label: l.voucherGiftTo(_chosen.length),
+                icon: Icons.card_giftcard,
+                onPressed: _giftChosen,
+              ),
+              TextButton(
+                onPressed: () => setState(_chosen.clear),
+                child: Text(l.clearChosen),
+              ),
+            ],
+          ),
         TextField(
           key: const ValueKey('account-search'),
           controller: _accountSearch,
@@ -598,6 +642,16 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
             ListTile(
               key: ValueKey('account-${account.userId}'),
               contentPadding: EdgeInsets.zero,
+              leading: Checkbox(
+                key: ValueKey('choose-${account.userId}'),
+                value: _chosen.contains(account.userId),
+                semanticLabel: l.chooseForVoucher,
+                onChanged: (on) => setState(
+                  () => on == true
+                      ? _chosen.add(account.userId)
+                      : _chosen.remove(account.userId),
+                ),
+              ),
               title: Text(
                 [
                   ?account.info.name,
@@ -613,6 +667,9 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                         date(account.endsAt!),
                       ),
                       AccountAccess.freeDays => l.accountAccessFree(
+                        date(account.endsAt!),
+                      ),
+                      AccountAccess.gift => l.accountAccessGift(
                         date(account.endsAt!),
                       ),
                       AccountAccess.none => l.accountAccessNone,

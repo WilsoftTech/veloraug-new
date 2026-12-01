@@ -219,6 +219,7 @@ class NotificationOut(BaseModel):
         "pass_ending",
         "pass_ended",
         "device_removed",
+        "gift_received",
     ]
     at: datetime
     read: bool

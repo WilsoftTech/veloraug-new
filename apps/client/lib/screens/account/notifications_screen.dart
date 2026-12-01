@@ -52,6 +52,11 @@ AccountPage notificationsPage(BuildContext context) {
       l.noticeDeviceRemovedTitle,
       l.noticeDeviceRemovedBody(n.deviceLabel ?? l.aDevice),
     ),
+    NotificationKind.giftReceived => (
+      Icons.redeem,
+      l.noticeGiftTitle,
+      l.notificationGiftReceived(plan),
+    ),
   };
 }
 

@@ -5884,6 +5884,306 @@ abstract class AppLocalizations {
   /// **'Free days are for watching only. Choose a plan to download.'**
   String get watchOnlyMessage;
 
+  /// No description provided for @giftName.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift'**
+  String get giftName;
+
+  /// No description provided for @noticeGiftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A gift for you'**
+  String get noticeGiftTitle;
+
+  /// No description provided for @giftsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gifts'**
+  String get giftsTitle;
+
+  /// No description provided for @giftsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No gifts yet.'**
+  String get giftsNone;
+
+  /// No description provided for @giftsCouldNotLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your gifts'**
+  String get giftsCouldNotLoad;
+
+  /// No description provided for @giftLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day} other{{days} days}} of {plan}'**
+  String giftLine(int days, String plan);
+
+  /// No description provided for @giftStateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to redeem'**
+  String get giftStateAvailable;
+
+  /// No description provided for @giftStateRedeemed.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeemed'**
+  String get giftStateRedeemed;
+
+  /// No description provided for @giftStateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get giftStateExpired;
+
+  /// No description provided for @giftStateWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn'**
+  String get giftStateWithdrawn;
+
+  /// No description provided for @giftRedeemBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeem by {date}'**
+  String giftRedeemBy(String date);
+
+  /// No description provided for @giftWatchOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'The days start when you redeem, after any plan you have now. For watching only, not downloading.'**
+  String get giftWatchOnly;
+
+  /// No description provided for @giftRedeem.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeem'**
+  String get giftRedeem;
+
+  /// No description provided for @giftCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift code'**
+  String get giftCode;
+
+  /// No description provided for @giftCodeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Got a gift code by email? Enter it here.'**
+  String get giftCodeHelp;
+
+  /// No description provided for @giftCodeNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code from your gift\'s email.'**
+  String get giftCodeNeeded;
+
+  /// No description provided for @giftCodeWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'That code isn\'t right, or isn\'t for this account. Check it, or redeem your gift above.'**
+  String get giftCodeWrong;
+
+  /// No description provided for @giftRedeemed.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift redeemed: watch from {start} until {end}.'**
+  String giftRedeemed(String start, String end);
+
+  /// No description provided for @giftUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'This gift has already been redeemed.'**
+  String get giftUsed;
+
+  /// No description provided for @giftExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This gift\'s redeem-by date has passed.'**
+  String get giftExpired;
+
+  /// No description provided for @giftWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'This gift was withdrawn.'**
+  String get giftWithdrawn;
+
+  /// No description provided for @notificationGiftReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve been given a gift: {plan}. Redeem it in Plans & membership.'**
+  String notificationGiftReceived(String plan);
+
+  /// No description provided for @vouchersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift vouchers'**
+  String get vouchersTitle;
+
+  /// No description provided for @vouchersNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No vouchers.'**
+  String get vouchersNone;
+
+  /// No description provided for @voucherIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Each account gets its own voucher, emailed with a code. The days start when they redeem it, after any plan they have, and are for watching only, on the device and stream limits in Settings.'**
+  String get voucherIntro;
+
+  /// No description provided for @voucherGiftTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Gift a voucher} other{Gift a voucher to {count} accounts}}'**
+  String voucherGiftTo(int count);
+
+  /// No description provided for @voucherGiftOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift a voucher'**
+  String get voucherGiftOne;
+
+  /// No description provided for @voucherRedeemWithin.
+  ///
+  /// In en, this message translates to:
+  /// **'Days to redeem it in, 1 to 365'**
+  String get voucherRedeemWithin;
+
+  /// No description provided for @voucherNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note for the email (optional)'**
+  String get voucherNote;
+
+  /// No description provided for @voucherNoteHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown to the account holder, such as why it\'s given.'**
+  String get voucherNoteHelp;
+
+  /// No description provided for @voucherSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Make and email'**
+  String get voucherSend;
+
+  /// No description provided for @vouchersMade.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 voucher made. Its email is on its way.} other{{count} vouchers made. Their emails are on their way.}}'**
+  String vouchersMade(int count);
+
+  /// No description provided for @voucherMade.
+  ///
+  /// In en, this message translates to:
+  /// **'Made {date}'**
+  String voucherMade(String date);
+
+  /// No description provided for @voucherRedeemedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeemed {date}'**
+  String voucherRedeemedOn(String date);
+
+  /// No description provided for @voucherEmailSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Email sent'**
+  String get voucherEmailSent;
+
+  /// No description provided for @voucherEmailFailedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Email failed, trying again'**
+  String get voucherEmailFailedShort;
+
+  /// No description provided for @voucherEmailWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Email waiting'**
+  String get voucherEmailWaiting;
+
+  /// No description provided for @voucherResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend email'**
+  String get voucherResend;
+
+  /// No description provided for @voucherResendTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend this voucher\'s email?'**
+  String get voucherResendTitle;
+
+  /// No description provided for @voucherResendMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s sent with a new code. The code in any earlier email stops working.'**
+  String get voucherResendMessage;
+
+  /// No description provided for @voucherResent.
+  ///
+  /// In en, this message translates to:
+  /// **'Email sent again, with a new code.'**
+  String get voucherResent;
+
+  /// No description provided for @voucherEmailFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The email couldn\'t be sent. It will be tried again.'**
+  String get voucherEmailFailed;
+
+  /// No description provided for @voucherRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get voucherRevoke;
+
+  /// No description provided for @voucherRevokeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw this voucher?'**
+  String get voucherRevokeTitle;
+
+  /// No description provided for @voucherRevokeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be redeemed after this. This can\'t be undone.'**
+  String get voucherRevokeMessage;
+
+  /// No description provided for @voucherRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Voucher withdrawn.'**
+  String get voucherRevoked;
+
+  /// No description provided for @chooseForVoucher.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose for a gift voucher'**
+  String get chooseForVoucher;
+
+  /// No description provided for @clearChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear choice'**
+  String get clearChosen;
+
+  /// No description provided for @passGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift voucher'**
+  String get passGift;
+
+  /// No description provided for @accountAccessGift.
+  ///
+  /// In en, this message translates to:
+  /// **'Gift until {date}'**
+  String accountAccessGift(String date);
+
   /// No description provided for @findAccounts.
   ///
   /// In en, this message translates to:

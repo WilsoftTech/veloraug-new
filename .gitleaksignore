@@ -9,3 +9,4 @@
 7c90cdfe180ec298c82401cc6e3dc6c60edd7797:services/media_gateway/.dev.vars.example:generic-api-key:10
 7c90cdfe180ec298c82401cc6e3dc6c60edd7797:services/media_gateway/test/gateway.test.ts:generic-api-key:7
 9afea8afd2c5466049e388edc2c3b45c28955692:services/api/tests/test_playback.py:generic-api-key:38
+226bf6b3c9e7c010de99e8da58bc6a0f04d5b11c:services/media_gateway/test/downloads.test.ts:generic-api-key:20

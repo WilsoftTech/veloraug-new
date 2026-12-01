@@ -488,6 +488,7 @@ class AdminPass {
     this.grantId,
     this.revokedAt,
     this.canDownload = true,
+    this.voucherId,
   });
 
   final String id;
@@ -502,6 +503,9 @@ class AdminPass {
 
   /// Only a bought pass downloads: free days are watch-only.
   final bool canDownload;
+
+  /// A gift voucher's pass.
+  final String? voucherId;
 }
 
 class PaymentDetail {
@@ -555,8 +559,52 @@ class AccountInfo {
   final bool banned;
 }
 
-/// What an account has now: a paid plan, an admin's free days, or nothing.
-enum AccountAccess { paid, freeDays, none }
+/// What an account has now: a paid plan, an admin's free days, a gift
+/// voucher redeemed, or nothing.
+enum AccountAccess { paid, freeDays, gift, none }
+
+enum VoucherState { available, redeemed, expired, revoked }
+
+/// A gift voucher: days an admin gave one account, emailed to it.
+class AdminVoucher {
+  const AdminVoucher({
+    required this.id,
+    required this.userId,
+    required this.planName,
+    required this.days,
+    required this.maxDevices,
+    required this.maxStreams,
+    required this.redeemBy,
+    required this.createdAt,
+    required this.state,
+    required this.emailState,
+    required this.emailAttempts,
+    this.contact,
+    this.note,
+    this.emailSentAt,
+    this.redeemedAt,
+  });
+
+  final String id;
+  final String userId;
+
+  /// Masked: a***@example.com.
+  final String? contact;
+  final String planName;
+  final int days;
+  final int maxDevices;
+  final int maxStreams;
+  final String? note;
+  final DateTime redeemBy;
+  final DateTime createdAt;
+  final VoucherState state;
+
+  /// pending, sending, sent or failed.
+  final String emailState;
+  final int emailAttempts;
+  final DateTime? emailSentAt;
+  final DateTime? redeemedAt;
+}
 
 /// One account found by [AdminApi.findAccounts].
 class AdminAccount {
@@ -1572,6 +1620,87 @@ class AdminApi {
     grantId: _maybe<String>(row['grant_id']),
     revokedAt: row['revoked_at'] == null ? null : _time(row['revoked_at']),
     canDownload: _maybe<bool>(row['can_download']) ?? true,
+    voucherId: _maybe<String>(row['voucher_id']),
+  );
+
+  AdminVoucher _voucher(Map<String, Object?> row) => AdminVoucher(
+    id: _need<String>(row['id']),
+    userId: _need<String>(row['user_id']),
+    contact: _maybe<String>(row['contact']),
+    planName: _need<String>(row['plan_name']),
+    days: _need<int>(row['days']),
+    maxDevices: _need<int>(row['max_devices']),
+    maxStreams: _need<int>(row['max_streams']),
+    note: _maybe<String>(row['note']),
+    redeemBy: _time(row['redeem_by']),
+    createdAt: _time(row['created_at']),
+    state: switch (_need<String>(row['state'])) {
+      'available' => VoucherState.available,
+      'redeemed' => VoucherState.redeemed,
+      'expired' => VoucherState.expired,
+      _ => VoucherState.revoked,
+    },
+    emailState: _need<String>(row['email_state']),
+    emailAttempts: _need<int>(row['email_attempts']),
+    emailSentAt: row['email_sent_at'] == null
+        ? null
+        : _time(row['email_sent_at']),
+    redeemedAt: row['redeemed_at'] == null ? null : _time(row['redeemed_at']),
+  );
+
+  /// A gift voucher for each account, each emailed its own code.
+  Future<List<AdminVoucher>> createVouchers(
+    List<String> userIds, {
+    required String planId,
+    required int days,
+    required int redeemWithinDays,
+    String? note,
+  }) async => [
+    for (final row in _rows(
+      await _send('POST', '/billing/vouchers', {
+        'user_ids': userIds,
+        'plan_id': planId,
+        'days': days,
+        'redeem_within_days': redeemWithinDays,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      }),
+    ))
+      _voucher(row),
+  ];
+
+  /// Vouchers, newest first: all, one account's, or in one [state].
+  Future<List<AdminVoucher>> vouchers({
+    String? userId,
+    VoucherState? state,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'user_id': ?userId,
+        if (state != null) 'state': state.name,
+      },
+    ).query;
+    return [
+      for (final row in _rows(
+        await _send(
+          'GET',
+          '/billing/vouchers${query.isEmpty ? '' : '?$query'}',
+        ),
+      ))
+        _voucher(row),
+    ];
+  }
+
+  /// Emails a voucher again with a new code: the last one stops working.
+  Future<AdminVoucher> resendVoucher(String voucherId) async => _voucher(
+    _need<Map<String, Object?>>(
+      await _send('POST', '/billing/vouchers/${_id(voucherId)}/resend'),
+    ),
+  );
+
+  Future<AdminVoucher> revokeVoucher(String voucherId) async => _voucher(
+    _need<Map<String, Object?>>(
+      await _send('POST', '/billing/vouchers/${_id(voucherId)}/revoke'),
+    ),
   );
 
   /// Gives an account free days on a plan, with a reason. They start when
@@ -1700,6 +1829,7 @@ class AdminApi {
             access: switch (_need<String>(row['access'])) {
               'paid' => AccountAccess.paid,
               'free_days' => AccountAccess.freeDays,
+              'gift' => AccountAccess.gift,
               _ => AccountAccess.none,
             },
             planName: _maybe<String>(row['plan_name']),

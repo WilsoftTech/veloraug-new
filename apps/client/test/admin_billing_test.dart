@@ -133,6 +133,7 @@ Map<String, Object?> metrics({int pending = 0}) => {
       return json(subscribers);
     },
     'GET /billing/plan-changes': (_) => json([]),
+    'GET /billing/vouchers': (_) => json([]),
   });
   return (api, asked);
 }
@@ -562,6 +563,144 @@ void main() {
     expect(find.byType(AccountBillingScreen), findsOneWidget);
     expect(find.textContaining('Joined Oct 1, 2026'), findsOneWidget);
     expect(find.text('No passes.'), findsOneWidget);
+  });
+
+  Map<String, Object?> voucher(
+    String id, {
+    String state = 'available',
+    String email = 'sent',
+  }) => {
+    'id': id,
+    'user_id': 'u7',
+    'contact': 'n***@example.com',
+    'plan_id': 'velora_duo',
+    'plan_name': 'Velora Duo',
+    'days': 5,
+    'max_devices': 1,
+    'max_streams': 1,
+    'note': 'Thanks',
+    'redeem_by': '2099-01-05T10:00:00Z',
+    'created_at': '2026-12-01T10:00:00Z',
+    'created_by': 'a1',
+    'state': state,
+    'redeemed_at': state == 'redeemed' ? '2026-12-02T10:00:00Z' : null,
+    'revoked_at': state == 'revoked' ? '2026-12-02T10:00:00Z' : null,
+    'email_state': email,
+    'email_attempts': 1,
+    'email_sent_at': email == 'sent' ? '2026-12-01T10:00:01Z' : null,
+  };
+
+  testWidgets('chosen accounts are each gifted a voucher, then listed', (
+    tester,
+  ) async {
+    final (api, _) = billingApi();
+    final made = <Map<String, Object?>>[];
+    var listed = <Map<String, Object?>>[];
+    api.admin['GET /billing/users'] = (_) => json({
+      'accounts': [
+        for (final id in ['u7', 'u8'])
+          {
+            'user_id': id,
+            'contact': '$id***@example.com',
+            'name': null,
+            'joined_at': '2026-10-01T10:00:00Z',
+            'email_verified': true,
+            'banned': false,
+            'access': 'none',
+            'plan_name': null,
+            'ends_at': null,
+            'active_devices': 0,
+          },
+      ],
+      'has_more': false,
+    });
+    api.admin['GET /billing/vouchers'] = (_) => json(listed);
+    api.admin['POST /billing/vouchers'] = (request) {
+      made.add(jsonBody(request));
+      listed = [voucher('v1'), voucher('v2', email: 'failed')];
+      return json(listed, 201);
+    };
+    await openSubscriptions(tester, api);
+    expect(find.text('No vouchers.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('account-search')));
+    await tester.enterText(find.byKey(const ValueKey('account-search')), 'u');
+    await tester.pump(billingSearchDelay);
+    await tester.pumpAndSettle();
+    for (final id in ['u7', 'u8']) {
+      await tester.ensureVisible(find.byKey(ValueKey('choose-$id')));
+      await tester.tap(find.byKey(ValueKey('choose-$id')));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('Gift a voucher to 2 accounts'));
+    await tester.tap(find.text('Gift a voucher to 2 accounts'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Days, 1 to 90'),
+      '5',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Note for the email (optional)'),
+      ' Thanks ',
+    );
+    await tester.tap(find.text('Make and email'));
+    await tester.pumpAndSettle();
+
+    expect(made, [
+      {
+        'user_ids': ['u7', 'u8'],
+        'plan_id': 'velora_prime',
+        'days': 5,
+        'redeem_within_days': 30,
+        'note': 'Thanks',
+      },
+    ]);
+    expect(find.textContaining('2 vouchers made'), findsOneWidget);
+    expect(find.textContaining('Email sent'), findsOneWidget);
+    expect(find.textContaining('Email failed, trying again'), findsOneWidget);
+    // The choice is cleared once they're made.
+    expect(find.text('Gift a voucher to 2 accounts'), findsNothing);
+  });
+
+  testWidgets('a voucher is resent or withdrawn once confirmed', (
+    tester,
+  ) async {
+    final (api, _) = billingApi();
+    var listed = [voucher('v1')];
+    final asked = <String>[];
+    api.admin['GET /billing/vouchers'] = (_) => json(listed);
+    api.admin['POST /billing/vouchers/v1/resend'] = (_) {
+      asked.add('resend');
+      return json(voucher('v1'));
+    };
+    api.admin['POST /billing/vouchers/v1/revoke'] = (_) {
+      asked.add('revoke');
+      listed = [voucher('v1', state: 'revoked')];
+      return json(listed.single);
+    };
+    await openSubscriptions(tester, api);
+
+    await tester.ensureVisible(find.byTooltip('Resend email'));
+    await tester.tap(find.byTooltip('Resend email'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('stops working'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Resend email'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email sent again, with a new code.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('Withdraw'));
+    await tester.tap(find.byTooltip('Withdraw'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Withdraw'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, ['resend', 'revoke']);
+    expect(find.text('Withdrawn'), findsWidgets);
+    expect(find.byTooltip('Withdraw'), findsNothing);
   });
 
   testWidgets('fits a narrow phone with large text', (tester) async {

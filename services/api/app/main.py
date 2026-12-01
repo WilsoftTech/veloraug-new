@@ -15,6 +15,7 @@ from app.catalogue import Refresher
 from app.config import Settings
 from app.db import Database, DatabaseUnavailable
 from app.device_routes import router as device_router
+from app.mailer import Mailer
 from app.pass_routes import _check_by_tracking
 from app.pass_routes import router as pass_router
 from app.payment_queue import PaymentQueue
@@ -26,6 +27,8 @@ from app.routes import router
 from app.settings_routes import router as settings_router
 from app.tmdb import TmdbClient
 from app.viewer_routes import router as viewer_router
+from app.voucher_routes import admin_router as voucher_admin_router
+from app.voucher_routes import router as voucher_router
 
 logger = logging.getLogger("veloraug.db")
 catalogue_logger = logging.getLogger("veloraug.catalogue")
@@ -42,6 +45,7 @@ def create_app(
     pesapal: PesapalClient | None = None,
     rate_limiter: RateLimiter | None = None,
     identity_deleter: IdentityDeleter | None = None,
+    mailer: Mailer | None = None,
 ) -> FastAPI:
     """Build the application. Tests pass their own settings, verifier,
     databases, TMDB refresher and client, playback granter and Pesapal."""
@@ -54,6 +58,8 @@ def create_app(
             environment=settings.pesapal_environment,
             status_cooldown=2 if settings.payment_queue_path is not None else 0,
         )
+    if mailer is None and settings.email_configured:
+        mailer = Mailer(settings.resend_api_key.get_secret_value(), settings.email_from)
     if editor_database is None and settings.editor_database_url is not None:
         editor_database = Database(
             settings.editor_database_url.get_secret_value(), max_size=2
@@ -122,6 +128,8 @@ def create_app(
                 tmdb.close()
             if pesapal is not None:
                 pesapal.close()
+            if mailer is not None:
+                mailer.close()
             if database is not None:
                 database.close()
             if editor_database is not None:
@@ -155,6 +163,9 @@ def create_app(
     app.state.tmdb = tmdb
     # None without the Pesapal settings. Buying a pass answers 503.
     app.state.pesapal = pesapal
+    # None without the email settings. Vouchers are still made and redeemed;
+    # their emails wait.
+    app.state.mailer = mailer
     # Per account: checkouts, payment checks, devices and playback.
     app.state.rate_limiter = rate_limiter or RateLimiter()
     # None: no identity provider can delete a sign-in account yet, so
@@ -204,4 +215,6 @@ def create_app(
     app.include_router(billing_router)
     app.include_router(account_router)
     app.include_router(settings_router)
+    app.include_router(voucher_admin_router)
+    app.include_router(voucher_router)
     return app
