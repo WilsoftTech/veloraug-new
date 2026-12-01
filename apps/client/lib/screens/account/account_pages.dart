@@ -11,6 +11,7 @@ import '../../widgets/screen_body.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/velora_button.dart';
 import '../devices_screen.dart';
+import '../gifts_section.dart';
 import '../pass_screen.dart';
 
 /// Who may open an account page.
@@ -259,14 +260,37 @@ AccountPage profilePage(BuildContext context) {
 
 // The page's own heading names these sections, so their cards don't again.
 
-AccountPage plansPage(BuildContext context) {
+AccountPage plansPage(BuildContext context, {String? giftCode}) {
   final l = context.l10n;
   return AccountPage(
     title: l.plansTitle,
-    builder: (context) => ScreenBody(
-      heading: l.plansTitle,
-      children: const [MembershipSection(titled: false)],
-    ),
+    builder: (context) => _PlansBody(giftCode: giftCode),
+  );
+}
+
+/// The membership, then gifts: redeeming one shows its days above.
+class _PlansBody extends StatefulWidget {
+  const _PlansBody({this.giftCode});
+
+  final String? giftCode;
+
+  @override
+  State<_PlansBody> createState() => _PlansBodyState();
+}
+
+class _PlansBodyState extends State<_PlansBody> {
+  int _redeemed = 0;
+
+  @override
+  Widget build(BuildContext context) => ScreenBody(
+    heading: context.l10n.plansTitle,
+    children: [
+      MembershipSection(key: ValueKey(_redeemed), titled: false),
+      GiftsSection(
+        initialCode: widget.giftCode,
+        onRedeemed: () => setState(() => _redeemed++),
+      ),
+    ],
   );
 }
 

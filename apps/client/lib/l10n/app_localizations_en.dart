@@ -3747,6 +3747,199 @@ class AppLocalizationsEn extends AppLocalizations {
       'Free days are for watching only. Choose a plan to download.';
 
   @override
+  String get giftName => 'Gift';
+
+  @override
+  String get noticeGiftTitle => 'A gift for you';
+
+  @override
+  String get giftsTitle => 'Gifts';
+
+  @override
+  String get giftsNone => 'No gifts yet.';
+
+  @override
+  String get giftsCouldNotLoad => 'Couldn\'t load your gifts';
+
+  @override
+  String giftLine(int days, String plan) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return '$_temp0 of $plan';
+  }
+
+  @override
+  String get giftStateAvailable => 'Ready to redeem';
+
+  @override
+  String get giftStateRedeemed => 'Redeemed';
+
+  @override
+  String get giftStateExpired => 'Expired';
+
+  @override
+  String get giftStateWithdrawn => 'Withdrawn';
+
+  @override
+  String giftRedeemBy(String date) {
+    return 'Redeem by $date';
+  }
+
+  @override
+  String get giftWatchOnly =>
+      'The days start when you redeem, after any plan you have now. For watching only, not downloading.';
+
+  @override
+  String get giftRedeem => 'Redeem';
+
+  @override
+  String get giftCode => 'Gift code';
+
+  @override
+  String get giftCodeHelp => 'Got a gift code by email? Enter it here.';
+
+  @override
+  String get giftCodeNeeded => 'Enter the code from your gift\'s email.';
+
+  @override
+  String get giftCodeWrong =>
+      'That code isn\'t right, or isn\'t for this account. Check it, or redeem your gift above.';
+
+  @override
+  String giftRedeemed(String start, String end) {
+    return 'Gift redeemed: watch from $start until $end.';
+  }
+
+  @override
+  String get giftUsed => 'This gift has already been redeemed.';
+
+  @override
+  String get giftExpired => 'This gift\'s redeem-by date has passed.';
+
+  @override
+  String get giftWithdrawn => 'This gift was withdrawn.';
+
+  @override
+  String notificationGiftReceived(String plan) {
+    return 'You\'ve been given a gift: $plan. Redeem it in Plans & membership.';
+  }
+
+  @override
+  String get vouchersTitle => 'Gift vouchers';
+
+  @override
+  String get vouchersNone => 'No vouchers.';
+
+  @override
+  String get voucherIntro =>
+      'Each account gets its own voucher, emailed with a code. The days start when they redeem it, after any plan they have, and are for watching only, on the device and stream limits in Settings.';
+
+  @override
+  String voucherGiftTo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Gift a voucher to $count accounts',
+      one: 'Gift a voucher',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get voucherGiftOne => 'Gift a voucher';
+
+  @override
+  String get voucherRedeemWithin => 'Days to redeem it in, 1 to 365';
+
+  @override
+  String get voucherNote => 'Note for the email (optional)';
+
+  @override
+  String get voucherNoteHelp =>
+      'Shown to the account holder, such as why it\'s given.';
+
+  @override
+  String get voucherSend => 'Make and email';
+
+  @override
+  String vouchersMade(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count vouchers made. Their emails are on their way.',
+      one: '1 voucher made. Its email is on its way.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String voucherMade(String date) {
+    return 'Made $date';
+  }
+
+  @override
+  String voucherRedeemedOn(String date) {
+    return 'Redeemed $date';
+  }
+
+  @override
+  String get voucherEmailSent => 'Email sent';
+
+  @override
+  String get voucherEmailFailedShort => 'Email failed, trying again';
+
+  @override
+  String get voucherEmailWaiting => 'Email waiting';
+
+  @override
+  String get voucherResend => 'Resend email';
+
+  @override
+  String get voucherResendTitle => 'Resend this voucher\'s email?';
+
+  @override
+  String get voucherResendMessage =>
+      'It\'s sent with a new code. The code in any earlier email stops working.';
+
+  @override
+  String get voucherResent => 'Email sent again, with a new code.';
+
+  @override
+  String get voucherEmailFailed =>
+      'The email couldn\'t be sent. It will be tried again.';
+
+  @override
+  String get voucherRevoke => 'Withdraw';
+
+  @override
+  String get voucherRevokeTitle => 'Withdraw this voucher?';
+
+  @override
+  String get voucherRevokeMessage =>
+      'It can\'t be redeemed after this. This can\'t be undone.';
+
+  @override
+  String get voucherRevoked => 'Voucher withdrawn.';
+
+  @override
+  String get chooseForVoucher => 'Choose for a gift voucher';
+
+  @override
+  String get clearChosen => 'Clear choice';
+
+  @override
+  String get passGift => 'Gift voucher';
+
+  @override
+  String accountAccessGift(String date) {
+    return 'Gift until $date';
+  }
+
+  @override
   String get findAccounts => 'Find any account';
 
   @override

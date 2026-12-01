@@ -26,6 +26,8 @@ ALLOWED = frozenset(
         "item_id",
         "edition_id",
         "vj_id",
+        "voucher_id",
+        "pass_id",
         "pass_starts_at",
         "reason",
         "count",

@@ -7,9 +7,11 @@ import '../api/catalogue_api.dart';
 import '../auth/auth_controller.dart';
 import '../downloads/downloads.dart';
 import '../l10n/l10n.dart';
+import '../screens/account/account_pages.dart';
 import '../screens/account_screen.dart';
 import '../screens/downloads_screen.dart';
 import '../screens/filter_screen.dart';
+import '../screens/gifts_section.dart';
 import '../screens/home_screen.dart';
 import '../screens/search_screen.dart';
 import '../theme/tokens.dart';
@@ -67,10 +69,18 @@ class ShellScope extends InheritedWidget {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, this.showAdmin = adminScreensAvailable});
+  const AppShell({
+    super.key,
+    this.showAdmin = adminScreensAvailable,
+    this.openedAt,
+  });
 
   /// Whether this build may show the Admin entry at all. Tests set it.
   final bool showAdmin;
+
+  /// The address the app was opened at: the page's, on the web. Tests set
+  /// it. A gift's email links to it with ?gift=<code>.
+  final Uri? openedAt;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -99,6 +109,12 @@ class _AppShellState extends State<AppShell> {
   AppStatus? _status;
   bool _askedStatus = false;
 
+  /// A gift's code from the address the app was opened at: once signed in,
+  /// Plans & membership opens with it, ready to redeem.
+  late String? _giftCode = giftCodeIn(
+    widget.openedAt ?? (kIsWeb ? Uri.base : Uri()),
+  );
+
   /// Opening the app at /admin starts on the admin screens, once they show.
   bool _wantsAdmin = WidgetsBinding.instance.platformDispatcher.defaultRouteName
       .startsWith('/admin');
@@ -122,6 +138,18 @@ class _AppShellState extends State<AppShell> {
       _checkedFor = null;
     }
     _checkAdmin();
+    _openGift();
+  }
+
+  void _openGift() {
+    final code = _giftCode;
+    if (code == null || _auth?.status != AuthStatus.signedIn) return;
+    _giftCode = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _selected = AppDestination.account);
+      AccountPage.open(context, plansPage(context, giftCode: code));
+    });
   }
 
   void _checkAdmin() {

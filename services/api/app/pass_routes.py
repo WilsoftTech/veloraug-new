@@ -111,8 +111,9 @@ class EntitlementOut(BaseModel):
     ends_at: datetime
     max_devices: int
     max_streams: int
-    # "paid", or "free_days" an admin gave. Free days are watch-only.
-    kind: Literal["paid", "free_days"] = "paid"
+    # "paid", "free_days" an admin gave, or a "gift" voucher redeemed. Only
+    # a paid pass downloads.
+    kind: Literal["paid", "free_days", "gift"] = "paid"
     can_download: bool = True
 
 
@@ -125,7 +126,7 @@ def _entitlement_out(e: passes.Entitlement) -> EntitlementOut:
         ends_at=e.ends_at,
         max_devices=e.max_devices,
         max_streams=e.max_streams,
-        kind="paid" if e.payment_id is not None else "free_days",
+        kind=e.kind,
         can_download=e.can_download,
     )
 

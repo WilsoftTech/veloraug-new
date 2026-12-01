@@ -47,6 +47,12 @@ def clear_billing(conn) -> None:
     migration 0007 seeds them."""
     conn.execute("delete from public.playback_sessions")
     conn.execute("delete from public.devices")
+    # Vouchers and their passes name each other: gone in one statement, which
+    # the foreign keys check at its end. Migration 0025.
+    conn.execute(
+        "with gone as (delete from public.vouchers returning id) "
+        "delete from public.passes where voucher_id in (select id from gone)"
+    )
     conn.execute("delete from public.passes")
     conn.execute("delete from public.payments")
     conn.execute("update public.pass_plans set featured = false")

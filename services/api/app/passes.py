@@ -114,6 +114,9 @@ class Entitlement:
     # Only a payment's pass allows downloads: migration 0024. Free days are
     # for watching only.
     can_download: bool = True
+    # Where it came from: "paid", "free_days" an admin gave, or a "gift"
+    # voucher redeemed (0025).
+    kind: str = "paid"
 
 
 @dataclass(frozen=True)
@@ -137,7 +140,9 @@ PLAN_COLUMNS = (
 # granted pass takes its plan's name.
 ENTITLEMENT_COLUMNS = (
     "s.id, s.payment_id, s.plan_id, coalesce(p.plan_name, pp.display_name), "
-    "s.starts_at, s.ends_at, s.max_devices, s.max_streams, s.can_download"
+    "s.starts_at, s.ends_at, s.max_devices, s.max_streams, s.can_download, "
+    "case when s.payment_id is not null then 'paid' "
+    "when s.grant_id is not null then 'free_days' else 'gift' end"
 )
 
 
@@ -908,7 +913,7 @@ def history(conn: psycopg.Connection, user_id: UUID, limit: int = 20):
         """,
         (user_id, limit),
     ).fetchall()
-    return [(Entitlement(*row[:9]), row[9]) for row in rows]
+    return [(Entitlement(*row[:10]), row[10]) for row in rows]
 
 
 def pass_status(conn: psycopg.Connection, user_id: UUID, now: datetime) -> PassStatus:

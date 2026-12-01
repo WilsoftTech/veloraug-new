@@ -13,6 +13,7 @@ import '../widgets/velora_button.dart';
 import '../widgets/velora_text_field.dart';
 import 'admin_common.dart';
 import 'payment_sheet.dart';
+import 'vouchers_admin.dart';
 
 /// One account's billing: their passes, payments, free days and devices.
 /// Admins give free days here, and remove devices.
@@ -33,6 +34,7 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
   List<AdminPassPlan> _plans = const [];
   AdminException? _failure;
   bool _started = false;
+  int _vouchersMade = 0;
 
   @override
   void didChangeDependencies() {
@@ -82,6 +84,19 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
       ),
     );
     await _load();
+  }
+
+  Future<void> _gift() async {
+    final l = context.l10n;
+    final made = await showVoucherDialog(
+      context,
+      userIds: [widget.userId],
+      plans: _plans,
+    );
+    if (made == null || !mounted) return;
+    setState(() => _vouchersMade++);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l.vouchersMade(made.length))));
   }
 
   Future<void> _remove(AdminDevice device) async {
@@ -155,10 +170,22 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
         if (info != null && info.banned) l.accountBanned,
       ].join(' · '),
       maxWidth: VeloraLayout.browseWidth,
-      status: VeloraButton(
-        label: l.giveFreeDays,
-        icon: Icons.card_giftcard,
-        onPressed: _plans.isEmpty ? null : _give,
+      status: Wrap(
+        spacing: VeloraSpacing.sm,
+        runSpacing: VeloraSpacing.sm,
+        children: [
+          VeloraButton(
+            label: l.giveFreeDays,
+            icon: Icons.more_time,
+            onPressed: _plans.isEmpty ? null : _give,
+          ),
+          VeloraButton(
+            label: l.voucherGiftOne,
+            icon: Icons.card_giftcard,
+            variant: VeloraButtonVariant.secondary,
+            onPressed: _plans.isEmpty ? null : _gift,
+          ),
+        ],
       ),
       children: [
         AdminSection(
@@ -172,7 +199,11 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
                 subtitle: Text(
                   [
                     l.passFromTo(date(pass.startsAt), date(pass.endsAt)),
-                    pass.grantId != null ? l.passGiven : l.passBought,
+                    pass.grantId != null
+                        ? l.passGiven
+                        : pass.voucherId != null
+                        ? l.passGift
+                        : l.passBought,
                     if (!pass.canDownload) l.watchOnlyFact,
                   ].join(' · '),
                 ),
@@ -213,6 +244,7 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
               ),
           ],
         ),
+        VouchersSection(userId: account.userId, refresh: _vouchersMade),
         AdminSection(
           title: l.adminPayments,
           children: [

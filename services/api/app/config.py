@@ -1,4 +1,5 @@
 import re
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlsplit
@@ -68,6 +69,16 @@ class Settings(BaseSettings):
     payment_timeout_minutes: int = Field(default=60, ge=5, le=1440)
     public_api_url: str | None = None
     payment_queue_path: Path | None = None
+
+    # Gift vouchers' emails, sent with Resend. The key is secret. All three,
+    # or none; without them, vouchers are still made and redeemed in the
+    # app, and their emails wait until email is set up. The From address
+    # must be on a domain verified with Resend, such as
+    # "VeloraUG <gifts@veloraug.com>". The app's address is where the
+    # email's button goes: https://app.veloraug.com.
+    resend_api_key: SecretStr | None = None
+    email_from: str | None = None
+    public_app_url: str | None = None
 
     @field_validator("pesapal_ipn_id")
     @classmethod
@@ -243,6 +254,54 @@ class Settings(BaseSettings):
             and self.pesapal_consumer_secret is not None
             and self.pesapal_ipn_id is not None
             and self.public_api_url is not None
+        )
+
+    @field_validator("email_from")
+    @classmethod
+    def require_from_address(cls, sender: str | None) -> str | None:
+        # An address, or a name and an address in angle brackets: one line.
+        if sender is None:
+            return None
+        sender = sender.strip()
+        _, address = parseaddr(sender)
+        name = sender[: sender.find("<")].strip() if "<" in sender else ""
+        written = f"{name} <{address}>" if name else address
+        if (
+            "\r" in sender
+            or "\n" in sender
+            or not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[A-Za-z]{2,}", address)
+            or sender != written
+        ):
+            raise ValueError('email_from must be an address, or "Name <address>"')
+        return sender
+
+    @field_validator("public_app_url")
+    @classmethod
+    def require_app_origin(cls, url: str | None) -> str | None:
+        if url is None:
+            return None
+        parts = urlsplit(url)
+        local = parts.hostname in ("127.0.0.1", "localhost")
+        if (
+            not parts.hostname
+            or (parts.scheme != "https" and not (local and parts.scheme == "http"))
+            or parts.path.strip("/")
+            or parts.query
+            or parts.fragment
+            or parts.username
+        ):
+            raise ValueError(
+                "public_app_url must look like https://host, with no path. "
+                "Plain http is allowed for 127.0.0.1 and localhost only"
+            )
+        return url.rstrip("/")
+
+    @property
+    def email_configured(self) -> bool:
+        return (
+            self.resend_api_key is not None
+            and self.email_from is not None
+            and self.public_app_url is not None
         )
 
     @property

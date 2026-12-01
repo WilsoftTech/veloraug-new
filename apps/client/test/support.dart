@@ -257,6 +257,14 @@ class FakeApi {
     'checking': false,
   };
   int checkoutStatus = 201;
+
+  /// Gifts: what GET /me/gifts lists, and each redeem's body, by path.
+  List<Map<String, Object?>> gifts = [];
+  final redeemed = <String>[];
+
+  /// What redeeming answers: 200 with a gift's pass, or a refusal.
+  int redeemStatus = 200;
+  String? redeemCode;
   String paymentPage = 'https://cybqa.pesapal.com/iframe/pay-1';
   List<String> paymentStates = ['pending', 'completed'];
   DateTime passEndsAt = DateTime.utc(2026, 11, 20, 9, 30);
@@ -380,6 +388,32 @@ class FakeApi {
       return json({'user_id': 'u1', 'display_name': displayName});
     }
     if (path == '/api/v1/me/pass') return json(myPass);
+    if (path == '/api/v1/me/gifts') return json(gifts);
+    if (path.startsWith('/api/v1/me/gifts/') && path.endsWith('/redeem')) {
+      redeemed.add(
+        path == '/api/v1/me/gifts/redeem'
+            ? 'code:${(jsonDecode(request.body) as Map)['code']}'
+            : path.split('/')[5],
+      );
+      if (redeemStatus != 200) {
+        return json({
+          'detail': {'code': redeemCode, 'message': 'No.'},
+        }, redeemStatus);
+      }
+      return json({
+        'entitlement': {
+          'id': 'gift-pass',
+          'plan_id': 'velora_duo',
+          'plan_name': 'Velora Duo',
+          'starts_at': '2030-01-01T09:30:00Z',
+          'ends_at': '2030-01-06T09:30:00Z',
+          'max_devices': 1,
+          'max_streams': 1,
+          'kind': 'gift',
+          'can_download': false,
+        },
+      });
+    }
     if (path == '/api/v1/me/history') {
       return historyStatus == 200
           ? json(history)
