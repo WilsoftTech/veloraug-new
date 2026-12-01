@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # or none; without them, vouchers are still made and redeemed in the
     # app, and their emails wait until email is set up. The From address
     # must be on a domain verified with Resend, such as
-    # "VeloraUG <gifts@veloraug.com>". The app's address is where the
+    # "VeloraUG <noreply@veloraug.com>". The app's address is where the
     # email's button goes: https://app.veloraug.com.
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
