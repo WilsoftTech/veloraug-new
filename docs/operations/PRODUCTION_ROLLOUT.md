@@ -470,6 +470,7 @@ Keep one line per stage: date, commit (`cat /opt/veloraug/deployed-commit`), mig
 | Stage | Date | Commit | Migration | Backup branch | Approved by | Result |
 | --- | --- | --- | --- | --- | --- | --- |
 | A | 2026-12-01 | `0817fd2` (unchanged; nothing deployed) | none | `backup-before-media-lifecycle-20261201` (`br-falling-wind-b9na2kg2`, from `main`, no compute) | Owner | Done. Baseline below; storage guard matches `infra/storage/` |
+| B | 2026-12-01 10:16–10:18 UTC | `16f23fe` (#32 merged) | 0022, applied as the owner role in one transaction | `before-0022` (`br-rough-waterfall-b9v4206n`) | Owner | Deployed; API healthy through the tunnel. `VELORAUG_MEDIA_CONVERSION_RESERVE_BYTES=21474836480` added to `media.env`. The new worker removed 5 of the 7 stuck drafts at once, then let one conversion through, as its cap allows. **Acceptance due 2 Dec, about 10:20 UTC** |
 
 ### Stage A baseline, 1 December 2026, 09:44 UTC
 
