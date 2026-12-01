@@ -54,3 +54,11 @@ def test_in_production_the_media_containers_run_as_tusds_user():
     found = services("compose.prod.yaml")
     for service in ("tusd-storage", "media-converter", "media-worker"):
         assert '    user: "1000:1000"\n' in found[service], service
+
+
+@pytest.mark.parametrize("compose", ["compose.prod.yaml", "compose.local.yaml"])
+def test_the_worker_is_given_time_to_hand_back_its_work(compose):
+    # Docker's default is 10 s, less than a large file takes to finish
+    # sending. See the stop handling in app.media_worker.main.
+    block = services(compose)["media-worker"]
+    assert "    stop_grace_period: 3m\n" in block

@@ -53,6 +53,10 @@ class Handler(socketserver.StreamRequestHandler):
             send({"timeout": True})
         except ConversionFailed as error:
             send({"error": str(error)[:300], "code": error.code})
+        except (BrokenPipeError, ConnectionResetError):
+            # The worker hung up, as it does when it is stopped mid-conversion:
+            # stream_process has already killed FFmpeg. No one to answer.
+            pass
         except OSError as error:
             # Such as a folder this container can't see: not the film's fault.
             send({"error": str(error)[:300], "code": CONVERTER_IO})

@@ -57,7 +57,8 @@ Backoff is `retry_base_seconds × 2^(n−1)`, capped at `retry_max_seconds`, wit
 - A heartbeat thread renews the leases this worker holds every `lease_seconds / 3`.
 - `recover()` at start-up puts back `checking` and `converting` originals whose lease has run out, has no owner (rows from before 0022), or belongs to this worker (the same container, restarted). Every `recover_seconds` the worker also puts back any expired lease, so a replaced container's work is picked up.
 - A live lease of another worker is never touched.
-- On SIGTERM the worker stops between originals. Mid-conversion, Docker's SIGKILL follows. The lease then expires and the original is converted again from the start, as before.
+- On SIGTERM (since #44) the worker hands back what it holds and stops. A conversion is stopped at its next progress line, within about a second: the worker hangs up on the converter, which kills FFmpeg; the half-made output is deleted and the original goes back to `received`. A publish stops at the next file sent and goes back to `publishing`, its files kept. Neither counts as an attempt or waits a back-off, and the lease is cleared, so the next worker takes it at once. `stop_grace_period` is 3 minutes. If the worker is killed anyway, the lease expires and the original is put back, as before.
+- Draining (since #44): while `/tmp/veloraug-drain` exists, the worker finishes what it holds, takes nothing new and writes `/tmp/veloraug-drained`. `deploy.sh --media-wait` uses it. See the runbook, §10.
 
 ## Order of work
 

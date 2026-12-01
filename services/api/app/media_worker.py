@@ -158,6 +158,14 @@ REMOVE_FAILED = "remove_failed"
 TRANSIENT = frozenset({CONVERTER_UNAVAILABLE, CONVERTER_IO, WORKER_IO})
 # The states in which a worker holds an original under a lease.
 LEASED = ("checking", "converting", "publishing", "removing")
+# Draining, for deploys: while DRAIN_NAME exists in the worker's drain folder
+# (/tmp, which is in memory and starts empty with each container), it finishes
+# what it holds and takes nothing new, then writes DRAINED_NAME beside it.
+# infra/deploy.sh --media-wait uses them. A file, not a signal: a worker from
+# before draining ignores it, where an unknown signal would kill it.
+DRAIN_DIR = Path("/tmp")
+DRAIN_NAME = "veloraug-drain"
+DRAINED_NAME = "veloraug-drained"
 
 
 class Refused(Exception):
@@ -171,6 +179,12 @@ class ConversionFailed(Exception):
     def __init__(self, message: str, code: str = FFMPEG_FAILED) -> None:
         super().__init__(message)
         self.code = code
+
+
+class Stopping(Exception):
+    """The worker was told to stop (Docker's SIGTERM, on a deploy) in the
+    middle of an original. The original is handed back as it was, at once and
+    not counted as a failure, for the next worker to take."""
 
 
 class ConverterUnavailable(ConversionFailed):
@@ -604,6 +618,23 @@ def stream_process(
                 tail.extend(chunk)
                 del tail[:-MAX_LOG_BYTES]
 
+        def disk_problem():
+            try:
+                if shutil.disk_usage(cwd).free < MIN_FREE_BYTES:
+                    return (
+                        "Media conversion ran out of storage space.",
+                        INSUFFICIENT_STORAGE,
+                    )
+                if output_size(cwd) > MAX_OUTPUT_BYTES:
+                    return ("Media conversion exceeded its output limit.", OUTPUT_LIMIT)
+            except OSError:
+                # The folder is gone: deleted under FFmpeg, as when a stopping
+                # worker hands the conversion back, or its volume went away.
+                # Nothing written can be kept. Before, this ended the check
+                # itself, and with it the time and stall limits.
+                return ("Media conversion's folder disappeared.", CONVERTER_IO)
+            return None
+
         def supervise():
             deadline = time.monotonic() + MAX_CONVERSION_SECONDS
             while not stop.wait(1):
@@ -620,17 +651,8 @@ def stream_process(
                     failure.append(
                         ("Media conversion stopped making progress.", STALLED)
                     )
-                elif shutil.disk_usage(cwd).free < MIN_FREE_BYTES:
-                    failure.append(
-                        (
-                            "Media conversion ran out of storage space.",
-                            INSUFFICIENT_STORAGE,
-                        )
-                    )
-                elif output_size(cwd) > MAX_OUTPUT_BYTES:
-                    failure.append(
-                        ("Media conversion exceeded its output limit.", OUTPUT_LIMIT)
-                    )
+                elif (problem := disk_problem()) is not None:
+                    failure.append(problem)
                 if failure:
                     try:
                         if os.name == "posix":
@@ -691,8 +713,14 @@ class Worker:
         policy: Policy | None = None,
         cleaner=None,
         alerts=None,
+        stop: threading.Event | None = None,
+        drain_dir: Path | None = None,
     ) -> None:
         self.database = database
+        # Set by SIGTERM: what is in hand is handed back, then the loop ends.
+        self.stop = stop or threading.Event()
+        # Where the drain files are (see DRAIN_NAME). None: never drains.
+        self.drain_dir = drain_dir
         # app.media_alerts.Alerts, checked every minute with the capacity
         # report. None: no alerts.
         self.alerts = alerts
@@ -1025,6 +1053,58 @@ class Worker:
         )
         return "received"
 
+    def _check_stop(self) -> None:
+        if self.stop.is_set():
+            raise Stopping()
+
+    def _hand_back(self, original_id: uuid.UUID, state: str) -> str:
+        """Gives an original back as it was when this worker took it, because
+        the worker is stopping: no attempt counted, no wait, no lease, so the
+        next worker takes it at once. A conversion starts again from the
+        beginning, so its half-made output goes; a publish keeps its files
+        and sends them again."""
+        if state == "received":
+            remove_tree(self.output_dir / str(original_id))
+        self._progress.pop(original_id, None)
+        self._active.discard(original_id)
+        with self.database.anonymous() as conn:
+            conn.execute(
+                """
+                update public.media_originals
+                set state = %s, progress = null, next_attempt_at = null,
+                    lease_owner = null, lease_expires_at = null
+                where id = %s and lease_owner = %s
+                """,
+                (state, original_id, self.policy.worker_id),
+            )
+        audit.event("worker.handed_back", level=logging.WARNING, state=state)
+        logger.warning(
+            "original %s handed back while stopping: the next worker %s it",
+            original_id,
+            "converts" if state == "received" else "publishes",
+        )
+        return state
+
+    def draining(self) -> bool:
+        """Whether a deploy has asked this worker to take nothing new. Called
+        between originals, when the worker holds none, so it also says so,
+        with DRAINED_NAME, for the deploy to see."""
+        if self.drain_dir is None:
+            return False
+        drained = self.drain_dir / DRAINED_NAME
+        try:
+            if (self.drain_dir / DRAIN_NAME).exists():
+                if not drained.exists():
+                    drained.touch()
+                    logger.warning("draining: holding nothing, taking nothing new")
+                return True
+            if drained.exists():
+                drained.unlink()
+                logger.info("no longer draining")
+        except OSError as error:
+            logger.warning("drain files unreadable: %s", error)
+        return False
+
     def _set(self, original_id: uuid.UUID, state: str, **fields) -> None:
         """Moves an original to a new state. Its progress starts again at 0
         in a stage that reports it, and is cleared in any other. A state
@@ -1124,11 +1204,15 @@ class Worker:
         error = "no message"
 
         def read(line: str) -> None:
+            # FFmpeg writes a progress block about every half second. Raising
+            # here hangs up on the converter, which then stops FFmpeg.
+            self._check_stop()
             percent = progress_percent(line, duration_seconds)
             if percent is not None and on_progress is not None:
                 on_progress(percent)
 
         for attempt in range(1, ATTEMPTS + 1):
+            self._check_stop()
             remove_tree(out)
             out.mkdir(parents=True)
             result = self.stream(ffmpeg_command(source, rungs, audio), out, read)
@@ -1197,6 +1281,8 @@ class Worker:
         """Takes one claimed original as far as it can go. Returns its state."""
         try:
             return self._process(original_id)
+        except Stopping:
+            return self._hand_back(original_id, "received")
         except DatabaseUnavailable:
             # The lease runs out and recover() puts it back.
             self._active.discard(original_id)
@@ -1248,6 +1334,9 @@ class Worker:
             )
             return "failed"
         except ConversionFailed as failure:
+            if self.stop.is_set():
+                # The converter is being stopped by the same deploy.
+                return self._hand_back(original_id, "received")
             return self._requeue(
                 original_id,
                 failure.code if failure.code in TRANSIENT else CONVERTER_UNAVAILABLE,
@@ -1298,6 +1387,9 @@ class Worker:
                 duration_seconds=float(probe.duration_seconds),
             )
         except ConversionFailed as failure:
+            if self.stop.is_set():
+                # The converter is being stopped by the same deploy.
+                return self._hand_back(original_id, "received")
             if failure.code == INSUFFICIENT_STORAGE:
                 audit.event("worker.storage_deferred", count=1)
                 return self._requeue(
@@ -1314,6 +1406,8 @@ class Worker:
         except subprocess.TimeoutExpired:
             return self._fail(original_id, "Media conversion timed out.", TIMEOUT)
         except OSError as error:
+            if self.stop.is_set():
+                return self._hand_back(original_id, "received")
             if error.errno == errno.ENOSPC:
                 return self._requeue(
                     original_id,
@@ -1358,6 +1452,10 @@ class Worker:
         hourly, and failure_code shows it is stuck."""
         try:
             action(original_id)
+        except Stopping:
+            # Raised only between files sent, before anything is committed.
+            self._hand_back(original_id, what)
+            return False
         except DatabaseUnavailable:
             self._active.discard(original_id)
             raise
@@ -1419,9 +1517,13 @@ class Worker:
 
     def try_publish(self, original_id: uuid.UUID) -> bool:
         def publish(original: uuid.UUID) -> None:
-            self.publisher.publish(
-                original, on_progress=lambda percent: self.report(original, percent)
-            )
+            def progress(percent: int) -> None:
+                # Heard after each file sent. Raising stops the rest, waits
+                # for those under way, and commits nothing.
+                self._check_stop()
+                self.report(original, percent)
+
+            self.publisher.publish(original, on_progress=progress)
 
         return self._attempt(original_id, publish, "publishing")
 
@@ -1437,6 +1539,8 @@ class Worker:
         if problem is not None:
             logger.error("media folders not usable (%s); doing nothing", problem)
             self._note("worker.storage_unavailable", every=60, reason=problem)
+            return False
+        if self.stop.is_set() or self.draining():
             return False
         self._maybe_recover()
         self.sweep_finished_uploads()
@@ -1657,7 +1761,7 @@ class Worker:
     def run_forever(
         self, poll_seconds: float = 10, stop: threading.Event | None = None
     ) -> None:
-        stop = stop or threading.Event()
+        stop = stop or self.stop
         try:
             recovered = self.recover()
         except DatabaseUnavailable:
@@ -1765,6 +1869,13 @@ def main() -> None:
         ", ".join(cleanup.auto_categories) or "none",
     )
 
+    # Docker stops a container with SIGTERM, then SIGKILL after the compose
+    # file's stop_grace_period. SIGTERM sets this: a conversion in progress is
+    # stopped within a second or so and handed back, a publish after the file
+    # being sent, and the loop ends. Before this, SIGKILL cut both off, and
+    # the original waited for its lease to run out.
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
     worker = Worker(
         database,
         settings.upload_dir,
@@ -1775,6 +1886,8 @@ def main() -> None:
         policy=settings.policy(),
         cleaner=cleaner,
         alerts=alerts,
+        stop=stop,
+        drain_dir=DRAIN_DIR,
     )
     problem = worker.storage_problem()
     if problem is not None:
@@ -1782,11 +1895,6 @@ def main() -> None:
             "media folders not usable at start-up (%s): waiting, touching nothing",
             problem,
         )
-    stop = threading.Event()
-    # Docker stops a container with SIGTERM. Between originals that ends the
-    # loop cleanly. In the middle of one, Docker's SIGKILL follows; the lease
-    # then runs out and the next worker puts the original back.
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
     helpers = [
         threading.Thread(target=worker.observe_capacity, args=(stop,), daemon=True),
         threading.Thread(target=worker.keep_leases, args=(stop,), daemon=True),
