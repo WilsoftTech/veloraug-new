@@ -34,7 +34,24 @@ ALLOWED = frozenset(
         "price_ugx",
         "seconds",
         "free_bytes",
+        "total_bytes",
         "active_streams",
+        "state",
+    }
+)
+# An original's state, for the media worker's gauges. Nothing else passes.
+SAFE_STATES = frozenset(
+    {
+        "uploading",
+        "received",
+        "checking",
+        "refused",
+        "converting",
+        "publishing",
+        "ready",
+        "failed",
+        "removing",
+        "removed",
     }
 )
 
@@ -59,7 +76,15 @@ def configure_logging() -> None:
 
 
 NUMERIC = frozenset(
-    {"amount_ugx", "count", "price_ugx", "seconds", "free_bytes", "active_streams"}
+    {
+        "amount_ugx",
+        "count",
+        "price_ugx",
+        "seconds",
+        "free_bytes",
+        "total_bytes",
+        "active_streams",
+    }
 )
 SAFE_PLANS = frozenset(
     {
@@ -91,6 +116,11 @@ SAFE_REASONS = frozenset(
         "missing_source",
         "probe_refused",
         "invalid_key",
+        # Why the media folders can't be used: media_worker.storage_problem.
+        "root_missing",
+        "root_symlink",
+        "marker_missing",
+        "volume_mismatch",
     }
 )
 
@@ -108,6 +138,8 @@ def event(name: str, *, level: int = logging.INFO, **fields: object) -> dict:
         if key.endswith("_id") and key != "plan_id" and not isinstance(value, UUID):
             continue
         if key == "plan_id" and (not isinstance(value, str) or value not in SAFE_PLANS):
+            continue
+        if key == "state" and (not isinstance(value, str) or value not in SAFE_STATES):
             continue
         if key == "pass_starts_at" and not isinstance(value, datetime):
             continue

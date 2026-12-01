@@ -12,6 +12,18 @@ refused or failed. While converting and publishing, it writes how far it has
 got, from FFmpeg's own progress and the bytes sent to R2, as a whole
 percentage the admin's Drafts tab shows.
 
+Since migration 0022 the lifecycle is also recorded in the database, so it
+survives a restart (see docs/architecture/MEDIA_LIFECYCLE.md):
+- a lease (lease_owner, lease_expires_at) marks the worker holding an
+  original. A heartbeat renews it, and only an expired lease is recovered;
+- attempts, next_attempt_at and failure_code hold retries and why. A
+  transient failure, such as the converter restarting, waits and is tried
+  again, a few times. Running out of storage space defers the original
+  without counting as a failure, and is never a reason to delete anything;
+- work that frees disk, removing and publishing, goes before converting;
+- nothing is claimed, published or removed while a media folder is missing
+  or isn't the media volume (VELORAUG_MEDIA_ROOT_MARKER).
+
 With R2 set up, it publishes each converted original, see
 app/media_publisher.py, and removes originals marked 'removing'. Without R2, a
 converted original waits in 'publishing', with its HLS files in the output
@@ -23,25 +35,36 @@ Run with:
     python -m app.media_worker
 """
 
+import errno
 import json
 import logging
 import math
 import os
+import random
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+from pydantic import Field
 
 from app import audit
 from app.db import Database, DatabaseUnavailable
 from app.media_hooks import MediaSettings
-from app.media_publisher import Publisher, R2Settings, R2Store
+from app.media_publisher import (
+    Publisher,
+    PublishError,
+    R2Settings,
+    R2Store,
+    remove_tree,
+)
 from app.playback import DOWNLOAD_FILE
 
 logger = logging.getLogger("veloraug.media_worker")
@@ -113,13 +136,88 @@ RETRY_SECONDS = 60
 PROGRESS_SECONDS = 5
 PROGRESS_STEP = 5
 
+# Why an original failed or waits, in media_originals.failure_code. Stable
+# names, for alerts and the admin's dashboard; the reason column keeps the
+# sentence shown to the owner.
+INSUFFICIENT_STORAGE = "insufficient_storage"
+OUTPUT_LIMIT = "output_limit"
+TIMEOUT = "timeout"
+STALLED = "stalled"
+FFMPEG_FAILED = "ffmpeg_failed"
+CONVERTER_UNAVAILABLE = "converter_unavailable"
+CONVERTER_IO = "converter_io"
+WORKER_IO = "worker_io"
+MISSING_SOURCE = "missing_source"
+PROBE_TIMEOUT = "probe_timeout"
+PUBLISH_FAILED = "publish_failed"
+VERIFICATION_FAILED = "verification_failed"
+REMOVE_FAILED = "remove_failed"
+# Worth trying again: the converter or a disk was briefly away.
+TRANSIENT = frozenset({CONVERTER_UNAVAILABLE, CONVERTER_IO, WORKER_IO})
+# The states in which a worker holds an original under a lease.
+LEASED = ("checking", "converting", "publishing", "removing")
+
 
 class Refused(Exception):
     """The file can't be made into a movie. The message is shown to the owner."""
 
 
 class ConversionFailed(Exception):
-    """FFmpeg failed. The message is shown to the owner."""
+    """FFmpeg failed. The message is shown to the owner; code says why, as one
+    of the failure codes above."""
+
+    def __init__(self, message: str, code: str = FFMPEG_FAILED) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class ConverterUnavailable(ConversionFailed):
+    """The converter couldn't be reached, or stopped mid-answer. Nothing is
+    known about the file, so it is tried again later, never refused."""
+
+    def __init__(self, message: str = "The converter isn't available.") -> None:
+        super().__init__(message, CONVERTER_UNAVAILABLE)
+
+
+@dataclass(frozen=True)
+class Policy:
+    """How the worker retries, defers and protects storage. Every value comes
+    from a VELORAUG_MEDIA_* setting in production; see WorkerSettings."""
+
+    # Names this worker in leases. The container's host name, which stays the
+    # same across a restart, so a restarted worker takes back its own work.
+    worker_id: str = field(default_factory=lambda: socket.gethostname()[:100])
+    lease_seconds: int = 300
+    recover_seconds: int = 60
+    # Transient failures (converter away, I/O) before an original is failed.
+    conversion_attempts: int = 4
+    publish_attempts: int = 6
+    retry_base_seconds: int = RETRY_SECONDS
+    retry_max_seconds: int = 3600
+    # How long an original waits after running out of storage space.
+    storage_retry_seconds: int = 300
+    # Output, HLS and download files together, as a multiple of the original.
+    # Measured 2.0-3.1x on VeloraUG's films: see MEDIA_STORAGE_AUDIT.md.
+    output_ratio: float = 3.5
+    # Kept free on the output disk beyond a conversion's own estimate.
+    conversion_reserve_bytes: int = 2 * 1024**3
+    # Removals and publishes in a row before one conversion is let through,
+    # so a large deletion can't stall the queue.
+    cleanup_per_cycle: int = 5
+    # A file every media folder must hold, or nothing is touched. Its text
+    # must be volume_id when that is set. None turns the check off.
+    root_marker: str | None = None
+    volume_id: str | None = None
+
+
+def backoff_seconds(policy: Policy, failures: int, rand=random.random) -> int:
+    """Exponential, capped, with 20% jitter either way, so retries after a
+    shared outage don't all arrive at once."""
+    base = min(
+        policy.retry_max_seconds,
+        policy.retry_base_seconds * 2 ** max(0, failures - 1),
+    )
+    return max(1, int(base * (0.8 + 0.4 * rand())))
 
 
 @dataclass(frozen=True)
@@ -506,15 +604,28 @@ def stream_process(
             while not stop.wait(1):
                 if process.poll() is not None:
                     return
+                # Each its own code: running out of disk is the server's
+                # problem and waits, the others are the film's and fail it.
+                # Before 0022 both disk cases read "output limit".
                 if time.monotonic() >= deadline:
-                    failure.append("Media conversion exceeded its time limit.")
+                    failure.append(
+                        ("Media conversion exceeded its time limit.", TIMEOUT)
+                    )
                 elif time.monotonic() - last_progress >= MAX_IDLE_SECONDS:
-                    failure.append("Media conversion stopped making progress.")
-                elif (
-                    output_size(cwd) > MAX_OUTPUT_BYTES
-                    or shutil.disk_usage(cwd).free < MIN_FREE_BYTES
-                ):
-                    failure.append("Media conversion exceeded its output limit.")
+                    failure.append(
+                        ("Media conversion stopped making progress.", STALLED)
+                    )
+                elif shutil.disk_usage(cwd).free < MIN_FREE_BYTES:
+                    failure.append(
+                        (
+                            "Media conversion ran out of storage space.",
+                            INSUFFICIENT_STORAGE,
+                        )
+                    )
+                elif output_size(cwd) > MAX_OUTPUT_BYTES:
+                    failure.append(
+                        ("Media conversion exceeded its output limit.", OUTPUT_LIMIT)
+                    )
                 if failure:
                     try:
                         if os.name == "posix":
@@ -547,7 +658,7 @@ def stream_process(
             code = process.wait()
             stderr.join()
         if failure:
-            raise ConversionFailed(failure[0])
+            raise ConversionFailed(*failure[0])
         return subprocess.CompletedProcess(
             command, code, "", tail.decode("utf-8", errors="replace")
         )
@@ -572,6 +683,7 @@ class Worker:
         clock: Callable[[], float] = time.monotonic,
         publisher: Publisher | None = None,
         stream: Callable[..., subprocess.CompletedProcess] | None = None,
+        policy: Policy | None = None,
     ) -> None:
         self.database = database
         self.upload_dir = upload_dir
@@ -579,6 +691,7 @@ class Worker:
         self.run = run
         self.clock = clock
         self.publisher = publisher
+        self.policy = policy or Policy()
         # FFmpeg's conversion, read line by line for its progress. A `run`
         # given in tests answers it too, with its stdout read afterwards.
         if stream is None:
@@ -586,27 +699,119 @@ class Worker:
         self.stream = stream
         # The last progress written: original ID -> (percent, when).
         self._progress: dict[uuid.UUID, tuple[int, float]] = {}
-        # Failed publishes and removals: original ID -> (failures, next try).
-        self.retries: dict[uuid.UUID, tuple[int, float]] = {}
+        # What this worker holds right now, for the heartbeat.
+        self._active: set[uuid.UUID] = set()
+        self._last_recover = float("-inf")
+        self._cleanup_streak = 0
+        # Rate limits for repeated warnings: name -> last time logged.
+        self._noted: dict[str, float] = {}
 
     # --- The queue, in Neon -------------------------------------------------
 
     def recover(self) -> int:
-        """Puts back originals a stopped worker was in the middle of. One
-        worker runs at a time, so anything 'checking' or 'converting' at
-        start-up was interrupted."""
+        """Puts back originals a stopped worker was in the middle of: those
+        'checking' or 'converting' whose lease has run out, has no owner (from
+        before 0022), or is this worker's own from before it restarted. A
+        live lease of another worker is left alone."""
         with self.database.anonymous() as conn:
             return conn.execute(
                 """
                 update public.media_originals
-                set state = 'received', updated_at = now()
+                set state = 'received', updated_at = now(), progress = null,
+                    lease_owner = null, lease_expires_at = null
                 where state in ('checking', 'converting')
-                """
+                  and (lease_expires_at is null or lease_expires_at < now()
+                       or lease_owner = %s)
+                """,
+                (self.policy.worker_id,),
             ).rowcount
+
+    def _maybe_recover(self) -> None:
+        """recover() now and then, not only at start-up, so the work of a
+        worker that was replaced, and whose lease ran out, is picked up."""
+        now = self.clock()
+        if now - self._last_recover >= self.policy.recover_seconds:
+            self._last_recover = now
+            with self.database.anonymous() as conn:
+                # Not this worker's own, which is still in hand.
+                count = conn.execute(
+                    """
+                    update public.media_originals
+                    set state = 'received', updated_at = now(), progress = null,
+                        lease_owner = null, lease_expires_at = null
+                    where state in ('checking', 'converting')
+                      and lease_expires_at < now()
+                    """
+                ).rowcount
+            if count:
+                logger.warning("put back %s original(s) whose lease ran out", count)
+
+    def heartbeat(self) -> int:
+        """Renews the lease on what this worker holds."""
+        held = list(self._active)
+        if not held:
+            return 0
+        with self.database.anonymous() as conn:
+            return conn.execute(
+                """
+                update public.media_originals
+                set lease_expires_at = now() + make_interval(secs => %s)
+                where id = any(%s) and lease_owner = %s
+                """,
+                (self.policy.lease_seconds, held, self.policy.worker_id),
+            ).rowcount
+
+    def keep_leases(self, stop: threading.Event) -> None:
+        while not stop.wait(max(5, self.policy.lease_seconds // 3)):
+            try:
+                self.heartbeat()
+            except DatabaseUnavailable:
+                logger.warning("lease not renewed: database unavailable")
+
+    def storage_problem(self) -> str | None:
+        """Why the media folders can't be trusted right now, or None.
+
+        A missing folder, one that is a symbolic link, or one without the
+        volume's marker file means the media volume may not be mounted: the
+        folder would then be an empty one on the boot disk. Every upload would
+        look missing, and new files would fill the boot disk. So the worker
+        does nothing until it is back."""
+        roots = (self.upload_dir, self.output_dir)
+        for root in roots:
+            if root.is_symlink():
+                return "root_symlink"
+            if not root.is_dir():
+                return "root_missing"
+        for root in roots:
+            marker_name = self.policy.root_marker
+            if marker_name:
+                marker = root / marker_name
+                if marker.is_symlink() or not marker.is_file():
+                    return "marker_missing"
+                if self.policy.volume_id:
+                    try:
+                        text = marker.read_text(encoding="utf-8").strip()
+                    except OSError:
+                        return "marker_missing"
+                    if text != self.policy.volume_id:
+                        return "volume_mismatch"
+        return None
+
+    def _note(self, name: str, every: float = 300, **fields) -> None:
+        """An audit event at most once per `every` seconds."""
+        now = self.clock()
+        if now - self._noted.get(name, float("-inf")) >= every:
+            self._noted[name] = now
+            audit.event(name, level=logging.WARNING, **fields)
 
     def sweep_finished_uploads(self) -> int:
         """Receives uploads whose file is complete but whose post-finish hook
-        was missed, such as when the database was briefly unreachable."""
+        was missed, such as when the database was briefly unreachable.
+
+        tusd v2's file store never updates Offset in the .info file: it reads
+        the offset from the data file's size. So an upload is complete when
+        its data file has every declared byte and hasn't changed for
+        STALE_UPLOAD_SECONDS. The .info Offset still counts, for older tusd."""
         with self.database.anonymous() as conn:
             waiting = conn.execute(
                 """
@@ -618,12 +823,24 @@ class Worker:
             ).fetchall()
         found = 0
         for original_id, size in waiting:
+            data = self.upload_dir / str(original_id)
             info = self.upload_dir / f"{original_id}.info"
             try:
                 offset = json.loads(info.read_text(encoding="utf-8")).get("Offset")
             except (OSError, ValueError):
                 continue
-            if offset == size:
+            complete = offset == size
+            if not complete:
+                try:
+                    stat = data.lstat()
+                except OSError:
+                    continue
+                complete = (
+                    not data.is_symlink()
+                    and stat.st_size == size
+                    and time.time() - stat.st_mtime >= STALE_UPLOAD_SECONDS
+                )
+            if complete:
                 with self.database.anonymous() as conn:
                     found += conn.execute(
                         """
@@ -635,27 +852,176 @@ class Worker:
                     ).rowcount
         return found
 
+    def conversion_budget(self) -> int:
+        """The largest original that can be converted now, in bytes: what the
+        output disk has free, less the reserve, divided by how much output an
+        original makes. Its own source is already on disk."""
+        free = shutil.disk_usage(self.output_dir).free
+        room = free - self.policy.conversion_reserve_bytes
+        return max(0, int(room / self.policy.output_ratio))
+
     def claim(self) -> uuid.UUID | None:
+        """Takes the oldest received original that is due and fits on the
+        disk, under this worker's lease. One that doesn't fit stays queued
+        and a smaller one may go first: running out of space is never a
+        reason to fail or delete one."""
+        budget = self.conversion_budget()
         with self.database.anonymous() as conn:
             row = conn.execute(
                 """
-                update public.media_originals set state = 'checking', updated_at = now()
+                update public.media_originals
+                set state = 'checking', updated_at = now(),
+                    lease_owner = %(worker)s,
+                    lease_expires_at = now() + make_interval(secs => %(lease)s)
                 where id = (
                   select id from public.media_originals
                   where state = 'received'
+                    and (next_attempt_at is null or next_attempt_at <= now())
+                    and size_bytes <= %(budget)s
                   order by created_at
                   for update skip locked
                   limit 1
                 )
                 returning id
-                """
+                """,
+                {
+                    "worker": self.policy.worker_id,
+                    "lease": self.policy.lease_seconds,
+                    "budget": budget,
+                },
             ).fetchone()
-        return row[0] if row else None
+            if row is None:
+                (waiting,) = conn.execute(
+                    """
+                    select count(*) from public.media_originals
+                    where state = 'received' and size_bytes > %s
+                      and (next_attempt_at is null or next_attempt_at <= now())
+                    """,
+                    (budget,),
+                ).fetchone()
+                if waiting:
+                    self._note(
+                        "worker.storage_deferred",
+                        count=waiting,
+                        free_bytes=shutil.disk_usage(self.output_dir).free,
+                    )
+        if row is None:
+            return None
+        self._active.add(row[0])
+        return row[0]
+
+    def _take(self, state: str) -> uuid.UUID | None:
+        """The oldest original in this state that is due, under this worker's
+        lease, unless another worker's live lease holds it."""
+        with self.database.anonymous() as conn:
+            row = conn.execute(
+                """
+                update public.media_originals
+                set lease_owner = %(worker)s,
+                    lease_expires_at = now() + make_interval(secs => %(lease)s)
+                where id = (
+                  select id from public.media_originals
+                  where state = %(state)s
+                    and (next_attempt_at is null or next_attempt_at <= now())
+                    and (lease_expires_at is null or lease_expires_at < now()
+                         or lease_owner = %(worker)s)
+                  order by updated_at
+                  for update skip locked
+                  limit 1
+                )
+                returning id
+                """,
+                {
+                    "worker": self.policy.worker_id,
+                    "lease": self.policy.lease_seconds,
+                    "state": state,
+                },
+            ).fetchone()
+        if row is None:
+            return None
+        self._active.add(row[0])
+        return row[0]
+
+    def _release(self, original_id: uuid.UUID, **fields) -> None:
+        """Gives up the lease and sets these columns too."""
+        self._active.discard(original_id)
+        fields.update(lease_owner=None, lease_expires_at=None)
+        columns = ", ".join(f"{name} = %({name})s" for name in fields)
+        with self.database.anonymous() as conn:
+            conn.execute(
+                f"update public.media_originals set {columns} where id = %(id)s",
+                {"id": original_id, **fields},
+            )
+
+    def _requeue(
+        self, original_id: uuid.UUID, code: str, reason: str, *, counts: bool
+    ) -> str:
+        """Puts an original back in the queue, to be tried again later. When
+        `counts`, the failure counts towards conversion_attempts and the last
+        one fails it; running out of storage space never counts. The source
+        is always kept, and any half-made output is deleted."""
+        remove_tree(self.output_dir / str(original_id))
+        self._progress.pop(original_id, None)
+        self._active.discard(original_id)
+        with self.database.anonymous() as conn:
+            (failures,) = conn.execute(
+                """
+                update public.media_originals
+                set state = 'received', updated_at = now(), progress = null,
+                    failure_code = %s, reason = %s,
+                    attempts = attempts + %s,
+                    lease_owner = null, lease_expires_at = null
+                where id = %s
+                returning attempts
+                """,
+                (code, reason[:500], 1 if counts else 0, original_id),
+            ).fetchone()
+            if counts and failures >= self.policy.conversion_attempts:
+                conn.execute(
+                    """
+                    update public.media_originals
+                    set state = 'failed', next_attempt_at = null, reason = %s
+                    where id = %s
+                    """,
+                    (
+                        f"{reason} Gave up after {failures} attempts."[:500],
+                        original_id,
+                    ),
+                )
+                logger.error("original %s failed: %s (%s)", original_id, reason, code)
+                return "failed"
+            delay = (
+                backoff_seconds(self.policy, failures)
+                if counts
+                else self.policy.storage_retry_seconds
+            )
+            conn.execute(
+                """
+                update public.media_originals
+                set next_attempt_at = now() + make_interval(secs => %s)
+                where id = %s
+                """,
+                (delay, original_id),
+            )
+        logger.warning(
+            "original %s back in the queue for %s s: %s (%s)",
+            original_id,
+            delay,
+            reason,
+            code,
+        )
+        return "received"
 
     def _set(self, original_id: uuid.UUID, state: str, **fields) -> None:
         """Moves an original to a new state. Its progress starts again at 0
-        in a stage that reports it, and is cleared in any other."""
+        in a stage that reports it, and is cleared in any other. A state
+        outside the worker's hands gives up its lease."""
         fields["progress"] = 0 if state in ("converting", "publishing") else None
+        if state not in LEASED:
+            fields.setdefault("lease_owner", None)
+            fields.setdefault("lease_expires_at", None)
+            fields.setdefault("next_attempt_at", None)
+            self._active.discard(original_id)
         self._progress.pop(original_id, None)
         columns = ", ".join(f"{name} = %({name})s" for name in fields)
         with self.database.anonymous() as conn:
@@ -750,7 +1116,7 @@ class Worker:
                 on_progress(percent)
 
         for attempt in range(1, ATTEMPTS + 1):
-            shutil.rmtree(out, ignore_errors=True)
+            remove_tree(out)
             out.mkdir(parents=True)
             result = self.stream(ffmpeg_command(source, rungs, audio), out, read)
             missing = [
@@ -778,12 +1144,17 @@ class Worker:
         and keep. Copied, not converted again, so it takes seconds. Answers
         what went wrong, or None."""
         for rung in rungs:
-            remaining = min(
-                MAX_OUTPUT_BYTES - output_size(out),
-                shutil.disk_usage(out).free - MIN_FREE_BYTES,
-            )
-            if remaining <= 0:
-                return "The conversion exceeded the available output space."
+            disk = shutil.disk_usage(out).free - MIN_FREE_BYTES
+            if disk <= 0:
+                raise ConversionFailed(
+                    "Media conversion ran out of storage space.", INSUFFICIENT_STORAGE
+                )
+            limit = MAX_OUTPUT_BYTES - output_size(out)
+            if limit <= 0:
+                raise ConversionFailed(
+                    "Media conversion exceeded its output limit.", OUTPUT_LIMIT
+                )
+            remaining = min(disk, limit)
             command = download_command(rung.name)
             command[-1:-1] = ["-fs", str(remaining)]
             result = self.run(
@@ -811,31 +1182,72 @@ class Worker:
 
     def process(self, original_id: uuid.UUID) -> str:
         """Takes one claimed original as far as it can go. Returns its state."""
+        try:
+            return self._process(original_id)
+        except DatabaseUnavailable:
+            # The lease runs out and recover() puts it back.
+            self._active.discard(original_id)
+            raise
+        except Exception as error:
+            # Never let one film stop the worker. Anything not foreseen is
+            # treated as transient, and fails the original after a few tries.
+            logger.exception("original %s: unexpected error", original_id)
+            return self._requeue(
+                original_id,
+                WORKER_IO,
+                f"An unexpected error stopped the conversion ({type(error).__name__}).",
+                counts=True,
+            )
+
+    def _process(self, original_id: uuid.UUID) -> str:
         source = self.upload_dir / str(original_id)
         if not source.is_file():
+            # Only reached with the media folders checked (storage_problem),
+            # so the file really is gone, not just its volume.
             audit.event("upload.failed", reason="missing_source")
-            self._set(original_id, "failed", reason="The uploaded file is missing.")
+            self._set(
+                original_id,
+                "failed",
+                reason="The uploaded file is missing.",
+                failure_code=MISSING_SOURCE,
+            )
             return "failed"
         try:
             probe = self.probe(source)
-        except (
-            Refused,
-            ConversionFailed,
-            subprocess.TimeoutExpired,
-            OSError,
-        ) as refusal:
+        except Refused as refusal:
+            # FFprobe read the file and it can't be a movie. Nothing can come
+            # of it, so it isn't kept. This is the only refusal: before 0022
+            # a converter that was briefly away also refused, and deleted,
+            # the upload.
             audit.event("upload.refused", reason="probe_refused")
-            reason = (
-                str(refusal)
-                if isinstance(refusal, Refused)
-                else "Could not probe the media."
-            )
-            self._set(original_id, "refused", reason=reason)
-            # Nothing can come of a refused file, so it isn't kept.
+            self._set(original_id, "refused", reason=str(refusal), failure_code=None)
             source.unlink(missing_ok=True)
             source.with_name(source.name + ".info").unlink(missing_ok=True)
-            logger.info("original %s refused: %s", original_id, reason)
+            logger.info("original %s refused: %s", original_id, refusal)
             return "refused"
+        except subprocess.TimeoutExpired:
+            audit.event("upload.failed", reason="conversion_failed")
+            self._set(
+                original_id,
+                "failed",
+                reason="Checking the file took too long.",
+                failure_code=PROBE_TIMEOUT,
+            )
+            return "failed"
+        except ConversionFailed as failure:
+            return self._requeue(
+                original_id,
+                failure.code if failure.code in TRANSIENT else CONVERTER_UNAVAILABLE,
+                "The file couldn't be checked yet: the converter wasn't available.",
+                counts=True,
+            )
+        except OSError as error:
+            return self._requeue(
+                original_id,
+                WORKER_IO,
+                f"The file couldn't be checked yet ({type(error).__name__}).",
+                counts=True,
+            )
 
         rungs = ladder(probe)
         self._set(
@@ -872,19 +1284,38 @@ class Worker:
                 on_progress=lambda percent: self.report(original_id, percent),
                 duration_seconds=float(probe.duration_seconds),
             )
-        except (ConversionFailed, OSError, subprocess.TimeoutExpired) as failure:
-            audit.event("upload.failed", reason="conversion_failed")
-            shutil.rmtree(self.output_dir / str(original_id), ignore_errors=True)
-            reason = (
-                str(failure)
-                if isinstance(failure, ConversionFailed)
-                else "Media conversion timed out."
+        except ConversionFailed as failure:
+            if failure.code == INSUFFICIENT_STORAGE:
+                audit.event("worker.storage_deferred", count=1)
+                return self._requeue(
+                    original_id,
+                    INSUFFICIENT_STORAGE,
+                    "Waiting for storage space on the server to convert.",
+                    counts=False,
+                )
+            if failure.code in TRANSIENT:
+                return self._requeue(
+                    original_id, failure.code, str(failure), counts=True
+                )
+            return self._fail(original_id, str(failure), failure.code)
+        except subprocess.TimeoutExpired:
+            return self._fail(original_id, "Media conversion timed out.", TIMEOUT)
+        except OSError as error:
+            if error.errno == errno.ENOSPC:
+                return self._requeue(
+                    original_id,
+                    INSUFFICIENT_STORAGE,
+                    "Waiting for storage space on the server to convert.",
+                    counts=False,
+                )
+            return self._requeue(
+                original_id,
+                WORKER_IO,
+                f"Converting was interrupted ({type(error).__name__}).",
+                counts=True,
             )
-            self._set(original_id, "failed", reason=reason)
-            logger.error("original %s failed: %s", original_id, reason)
-            return "failed"
         elapsed = self.clock() - started
-        self._set(original_id, "publishing")
+        self._set(original_id, "publishing", attempts=0, failure_code=None, reason=None)
         logger.info(
             "original %s converted in %.0f s, %.2f s per second of film",
             original_id,
@@ -895,51 +1326,82 @@ class Worker:
             return "publishing"
         return "ready" if self.try_publish(original_id) else "publishing"
 
-    # --- Publishing and removing, from Step 7E -----------------------------
+    def _fail(self, original_id: uuid.UUID, reason: str, code: str) -> str:
+        """A failure that trying again won't fix. The source is kept, so an
+        admin can requeue it; the half-made output is deleted."""
+        audit.event("upload.failed", reason="conversion_failed")
+        remove_tree(self.output_dir / str(original_id))
+        self._set(original_id, "failed", reason=reason[:500], failure_code=code)
+        logger.error("original %s failed: %s (%s)", original_id, reason, code)
+        return "failed"
 
-    def _due(self, state: str) -> uuid.UUID | None:
-        """The oldest original in this state that isn't waiting to retry."""
-        with self.database.anonymous() as conn:
-            ids = [
-                row[0]
-                for row in conn.execute(
-                    """
-                    select id from public.media_originals
-                    where state = %s order by updated_at limit 50
-                    """,
-                    (state,),
-                )
-            ]
-        now = self.clock()
-        return next((i for i in ids if self.retries.get(i, (0, 0))[1] <= now), None)
+    # --- Publishing and removing, from Step 7E -----------------------------
 
     def _attempt(self, original_id: uuid.UUID, action, what: str) -> bool:
         """Runs a publish or removal. A failure is tried again later, after
-        a growing wait. Publishing that fails 3 times is marked 'failed'."""
+        a growing wait held in the database, so a restart keeps it.
+        Publishing that fails publish_attempts times is marked 'failed', with
+        its files kept. A removal is never given up: it is tried at most
+        hourly, and failure_code shows it is stuck."""
         try:
             action(original_id)
         except DatabaseUnavailable:
+            self._active.discard(original_id)
             raise
         except Exception as error:  # boto3, the network or the files
-            failures = self.retries.get(original_id, (0, 0))[0] + 1
             message = f"{type(error).__name__}: {str(error)[:200]}"
-            logger.warning(
-                "%s %s failed (%s): %s", what, original_id, failures, message
+            code = (
+                REMOVE_FAILED
+                if what == "removing"
+                else VERIFICATION_FAILED
+                if isinstance(error, PublishError)
+                else PUBLISH_FAILED
             )
-            if what == "publishing" and failures >= ATTEMPTS:
-                self.retries.pop(original_id, None)
-                self._set(
-                    original_id,
-                    "failed",
-                    reason=f"Publishing to R2 failed {ATTEMPTS} times: {message}",
+            self._active.discard(original_id)
+            with self.database.anonymous() as conn:
+                (failures,) = conn.execute(
+                    """
+                    update public.media_originals
+                    set attempts = attempts + 1, failure_code = %s,
+                        lease_owner = null, lease_expires_at = null
+                    where id = %s
+                    returning attempts
+                    """,
+                    (code, original_id),
+                ).fetchone()
+                logger.warning(
+                    "%s %s failed (%s): %s", what, original_id, failures, message
                 )
-                return False
-            self.retries[original_id] = (
-                failures,
-                self.clock() + RETRY_SECONDS * failures,
-            )
+                limit = self.policy.publish_attempts
+                if what == "publishing" and failures >= limit:
+                    conn.execute(
+                        """
+                        update public.media_originals
+                        set state = 'failed', updated_at = now(), progress = null,
+                            next_attempt_at = null, reason = %s
+                        where id = %s
+                        """,
+                        (
+                            f"Publishing to R2 failed {limit} times: {message}"[:500],
+                            original_id,
+                        ),
+                    )
+                    return False
+                conn.execute(
+                    """
+                    update public.media_originals
+                    set next_attempt_at = now() + make_interval(secs => %s)
+                    where id = %s
+                    """,
+                    (backoff_seconds(self.policy, failures), original_id),
+                )
             return False
-        self.retries.pop(original_id, None)
+        fields = dict(attempts=0, next_attempt_at=None, failure_code=None)
+        if what == "removing":
+            # Removed rows can't be changed any more (row-level security).
+            self._active.discard(original_id)
+        else:
+            self._release(original_id, **fields)
         return True
 
     def try_publish(self, original_id: uuid.UUID) -> bool:
@@ -951,42 +1413,85 @@ class Worker:
         return self._attempt(original_id, publish, "publishing")
 
     def run_once(self) -> bool:
-        """Does one piece of work. False when there was nothing to do."""
+        """Does one piece of work. False when there was nothing to do.
+
+        Work that frees disk goes first: removing a deleted draft, then
+        publishing a converted original, whose local files go once it is in
+        R2. Only then is a new original claimed, and only one that fits the
+        disk. After cleanup_per_cycle removals and publishes in a row, one
+        conversion is let through, so the queue keeps moving."""
+        problem = self.storage_problem()
+        if problem is not None:
+            logger.error("media folders not usable (%s); doing nothing", problem)
+            self._note("worker.storage_unavailable", every=60, reason=problem)
+            return False
+        self._maybe_recover()
         self.sweep_finished_uploads()
         # Before claiming, so a deleted draft's upload is never converted.
         self.purge_deleted()
+        if (
+            self.publisher is not None
+            and self._cleanup_streak < self.policy.cleanup_per_cycle
+        ):
+            original_id = self._take("removing")
+            if original_id is not None:
+                self._cleanup_streak += 1
+                if self._attempt(original_id, self.publisher.remove, "removing"):
+                    self.purge_deleted()
+                return True
+            original_id = self._take("publishing")
+            if original_id is not None:
+                self._cleanup_streak += 1
+                self.try_publish(original_id)
+                return True
+        self._cleanup_streak = 0
         original_id = self.claim()
         if original_id is not None:
             self.process(original_id)
             return True
-        if self.publisher is None:
-            return False
-        original_id = self._due("publishing")
-        if original_id is not None:
-            self.try_publish(original_id)
-            return True
-        original_id = self._due("removing")
-        if original_id is not None:
-            if self._attempt(original_id, self.publisher.remove, "removing"):
-                self.purge_deleted()
-            return True
         return False
 
     def report_capacity(self) -> None:
+        """Gauges, as audit events every minute. queue_age is the oldest
+        original waiting to be converted, by when it arrived. Before 0022 it
+        also counted publishing originals, by their last change, which made
+        it read days when only a publish was stuck."""
         with self.database.anonymous() as conn:
             (seconds,) = conn.execute("""
                 select coalesce(
-                  extract(epoch from (now() - min(updated_at))), 0
+                  extract(epoch from (now() - min(created_at))), 0
                 )::bigint
                 from public.media_originals
-                where state in ('received', 'checking', 'converting', 'publishing')
+                where state in ('received', 'checking', 'converting')
+            """).fetchone()
+            counts = conn.execute("""
+                select state, count(*),
+                       coalesce(extract(epoch from now() - min(updated_at)), 0)::bigint
+                from public.media_originals
+                where state not in ('ready', 'removed', 'refused')
+                group by state
+            """).fetchall()
+            (deferred,) = conn.execute("""
+                select count(*) from public.media_originals
+                where state = 'received' and next_attempt_at > now()
             """).fetchone()
         audit.event("worker.queue_age", seconds=max(0, seconds))
+        for state, count, age in counts:
+            audit.event("worker.state_count", state=state, count=count)
+            if state in ("publishing", "removing"):
+                audit.event("worker.state_age", state=state, seconds=max(0, age))
+        audit.event("worker.deferred", count=deferred)
+        problem = self.storage_problem()
+        if problem is not None:
+            audit.event("worker.storage_unavailable", reason=problem)
+            return
         for directory in {self.output_dir, self.upload_dir}:
-            if directory.is_dir():
-                audit.event(
-                    "worker.disk_headroom", free_bytes=shutil.disk_usage(directory).free
-                )
+            usage = shutil.disk_usage(directory)
+            audit.event(
+                "worker.disk_headroom",
+                free_bytes=usage.free,
+                total_bytes=usage.total,
+            )
 
     def observe_capacity(self, stop: threading.Event) -> None:
         while not stop.is_set():
@@ -996,26 +1501,78 @@ class Worker:
                 audit.event("worker.capacity_unavailable")
             stop.wait(60)
 
-    def run_forever(self, poll_seconds: float = 10) -> None:
-        recovered = self.recover()
+    def cycle(self, poll_seconds: float, failures: int) -> tuple[float, int]:
+        """One turn of run_forever: how long to wait next, and the failures in
+        a row so far. An unexpected error is logged and waited out, with a
+        growing wait, rather than ending the worker: before 0022 Docker
+        restarted it, and each restart began by putting work back."""
+        try:
+            return (0 if self.run_once() else poll_seconds), 0
+        except DatabaseUnavailable as error:
+            logger.warning("database unavailable (%s); waiting", error)
+            return poll_seconds * 3, 0
+        except Exception:
+            failures += 1
+            logger.exception("worker cycle failed (%s in a row)", failures)
+            audit.event("worker.cycle_failed", level=logging.ERROR, count=failures)
+            return min(300.0, poll_seconds * 2**failures), failures
+
+    def run_forever(
+        self, poll_seconds: float = 10, stop: threading.Event | None = None
+    ) -> None:
+        stop = stop or threading.Event()
+        try:
+            recovered = self.recover()
+        except DatabaseUnavailable:
+            recovered = 0
         if recovered:
             logger.info("put back %s interrupted original(s)", recovered)
-        while True:
-            try:
-                if not self.run_once():
-                    time.sleep(poll_seconds)
-            except DatabaseUnavailable as error:
-                logger.warning("database unavailable (%s); waiting", error)
-                time.sleep(poll_seconds * 3)
+        failures = 0
+        while not stop.is_set():
+            wait, failures = self.cycle(poll_seconds, failures)
+            if wait:
+                stop.wait(wait)
+        logger.info("media worker stopped")
 
 
 class WorkerSettings(MediaSettings):
     """VELORAUG_MEDIA_* environment variables, as for the hooks, plus where
-    uploads arrive and where converted files go."""
+    uploads arrive and where converted files go, and the Policy's values.
+    See docs/operations/MEDIA_STORAGE_RUNBOOK.md for each."""
 
     upload_dir: Path = Path("/srv/uploads")
     output_dir: Path = Path("/srv/output")
     poll_seconds: float = 10
+    worker_id: str | None = None
+    lease_seconds: int = Field(300, ge=60, le=3600)
+    conversion_attempts: int = Field(4, ge=1, le=20)
+    publish_attempts: int = Field(6, ge=1, le=50)
+    retry_base_seconds: int = Field(RETRY_SECONDS, ge=1, le=3600)
+    retry_max_seconds: int = Field(3600, ge=60, le=86400)
+    storage_retry_seconds: int = Field(300, ge=30, le=86400)
+    output_ratio: float = Field(3.5, ge=1.0, le=20.0)
+    conversion_reserve_bytes: int = Field(2 * 1024**3, ge=MIN_FREE_BYTES)
+    cleanup_per_cycle: int = Field(5, ge=1, le=100)
+    root_marker: str | None = Field(None, pattern=r"^\.[A-Za-z0-9._-]{1,64}$")
+    volume_id: str | None = Field(None, max_length=100)
+
+    def policy(self) -> Policy:
+        values = dict(
+            lease_seconds=self.lease_seconds,
+            conversion_attempts=self.conversion_attempts,
+            publish_attempts=self.publish_attempts,
+            retry_base_seconds=self.retry_base_seconds,
+            retry_max_seconds=self.retry_max_seconds,
+            storage_retry_seconds=self.storage_retry_seconds,
+            output_ratio=self.output_ratio,
+            conversion_reserve_bytes=self.conversion_reserve_bytes,
+            cleanup_per_cycle=self.cleanup_per_cycle,
+            root_marker=self.root_marker,
+            volume_id=self.volume_id,
+        )
+        if self.worker_id:
+            values["worker_id"] = self.worker_id[:100]
+        return Policy(**values)
 
 
 def main() -> None:
@@ -1047,15 +1604,31 @@ def main() -> None:
         publisher=publisher,
         run=media_converter.run,
         stream=media_converter.stream,
+        policy=settings.policy(),
     )
+    problem = worker.storage_problem()
+    if problem is not None:
+        logger.error(
+            "media folders not usable at start-up (%s): waiting, touching nothing",
+            problem,
+        )
     stop = threading.Event()
-    sampler = threading.Thread(target=worker.observe_capacity, args=(stop,))
-    sampler.start()
+    # Docker stops a container with SIGTERM. Between originals that ends the
+    # loop cleanly. In the middle of one, Docker's SIGKILL follows; the lease
+    # then runs out and the next worker puts the original back.
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    helpers = [
+        threading.Thread(target=worker.observe_capacity, args=(stop,), daemon=True),
+        threading.Thread(target=worker.keep_leases, args=(stop,), daemon=True),
+    ]
+    for helper in helpers:
+        helper.start()
     try:
-        worker.run_forever(settings.poll_seconds)
+        worker.run_forever(settings.poll_seconds, stop)
     finally:
         stop.set()
-        sampler.join()
+        for helper in helpers:
+            helper.join(timeout=5)
         database.close()
 
 
