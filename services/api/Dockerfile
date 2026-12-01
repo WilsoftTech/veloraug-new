@@ -6,11 +6,19 @@ FROM python:3.13-slim-trixie
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+# Debian's security updates released since the base image was built.
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv/api
 
 # Copied before the code, so changing the code does not reinstall packages.
+# pip is removed once they're in: nothing runs it here, and it carries its
+# own copies of urllib3, msgpack and setuptools, which the audit would flag.
 COPY requirements.txt .
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt \
+    && pip uninstall --yes pip
 
 COPY app ./app
 
