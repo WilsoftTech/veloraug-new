@@ -41,8 +41,9 @@ def test_the_migration_sql_can_be_read_without_a_database():
     assert "create table public.profiles" in sql
     assert "force row level security" in sql
     assert "grant update (display_name) on table public.profiles" in sql
-    # Only one function reads Neon Auth: the email lookup for adding admins.
-    assert sql.count("neon_auth.") == 1
+    # Only three functions read Neon Auth: the email lookup for adding admins
+    # (0005), and finding an account and showing one to admins (0023).
+    assert sql.count("neon_auth.") == 3
     assert 'from neon_auth."user" u' in sql
     assert "alembic_version" in sql
 
@@ -51,7 +52,7 @@ def test_there_is_one_head():
     result = alembic("heads")
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ["0022", "(head)"]
+    assert result.stdout.split() == ["0023", "(head)"]
 
 
 def test_a_pooled_address_is_refused_before_connecting(monkeypatch, tmp_path):

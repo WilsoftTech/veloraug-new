@@ -109,7 +109,10 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
     final l = context.l10n;
     final account = _account;
     final failure = _failure;
-    final title = widget.contact ?? l.accountShort(widget.userId);
+    final title =
+        widget.contact ??
+        account?.info?.contact ??
+        l.accountShort(widget.userId);
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: SafeArea(
@@ -140,9 +143,17 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
     final dates = MaterialLocalizations.of(context);
     final now = DateTime.now();
     String date(DateTime at) => dates.formatMediumDate(at.toLocal());
+    final info = account.info;
     return ScreenBody(
       heading: title,
-      intro: l.accountIdLine(account.userId),
+      intro: [
+        ?info?.name,
+        l.accountIdLine(account.userId),
+        if (info != null)
+          l.accountJoined(dates.formatShortDate(info.joinedAt.toLocal())),
+        if (info != null && !info.emailVerified) l.accountUnconfirmed,
+        if (info != null && info.banned) l.accountBanned,
+      ].join(' · '),
       maxWidth: VeloraLayout.browseWidth,
       status: VeloraButton(
         label: l.giveFreeDays,

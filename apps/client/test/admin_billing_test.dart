@@ -468,6 +468,102 @@ void main() {
     );
   });
 
+  testWidgets('any account is found, paged, and opened, paid or never paid', (
+    tester,
+  ) async {
+    final (api, _) = billingApi();
+    final searched = <Map<String, String>>[];
+    Map<String, Object?> found(
+      String id,
+      String access, {
+      String? plan,
+      String? ends,
+      bool verified = true,
+    }) => {
+      'user_id': id,
+      'contact': 'n***@example.com',
+      'name': 'Nakato $id',
+      'joined_at': '2026-10-01T10:00:00Z',
+      'email_verified': verified,
+      'banned': false,
+      'access': access,
+      'plan_name': plan,
+      'ends_at': ends,
+      'active_devices': access == 'none' ? 0 : 2,
+    };
+    api.admin['GET /billing/users'] = (request) {
+      searched.add(request.url.queryParameters);
+      final more = request.url.queryParameters['offset'] == '2';
+      return json({
+        'accounts': more
+            ? [found('u9', 'free_days', ends: '2026-12-10T10:00:00Z')]
+            : [
+                found('u7', 'none', verified: false),
+                found(
+                  'u8',
+                  'paid',
+                  plan: 'Velora Duo',
+                  ends: '2026-12-20T10:00:00Z',
+                ),
+              ],
+        'has_more': !more,
+      });
+    };
+    api.admin['GET /billing/users/u7'] = (_) => json({
+      'user_id': 'u7',
+      'account': {
+        'contact': 'n***@example.com',
+        'name': 'Nakato u7',
+        'joined_at': '2026-10-01T10:00:00Z',
+        'email_verified': false,
+        'banned': false,
+      },
+      'passes': [],
+      'payments': [],
+      'grants': [],
+      'devices': [],
+      'live_sessions': [],
+    });
+    await openSubscriptions(tester, api);
+
+    // Nothing is listed, or asked for, until the admin searches.
+    expect(find.text('Find any account'), findsOneWidget);
+    expect(searched, isEmpty);
+    await tester.ensureVisible(find.byKey(const ValueKey('account-search')));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-search')),
+      ' nakato ',
+    );
+    await tester.pump(billingSearchDelay);
+    await tester.pumpAndSettle();
+    expect(searched, [
+      {'q': 'nakato'},
+    ]);
+    expect(
+      find.textContaining('No plan · 0 devices · joined Oct 1, 2026'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Email not confirmed'), findsOneWidget);
+    expect(
+      find.textContaining('Velora Duo until Sun, Dec 20 · 2 devices'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('Show more'));
+    await tester.tap(find.text('Show more'));
+    await tester.pumpAndSettle();
+    expect(searched.last, {'q': 'nakato', 'offset': '2'});
+    expect(find.textContaining('Free days until Thu, Dec 10'), findsOneWidget);
+    expect(find.text('Show more'), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('account-u7')));
+    await tester.tap(find.byKey(const ValueKey('account-u7')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountBillingScreen), findsOneWidget);
+    expect(find.textContaining('Joined Oct 1, 2026'), findsOneWidget);
+    expect(find.text('No passes.'), findsOneWidget);
+  });
+
   testWidgets('fits a narrow phone with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
