@@ -64,6 +64,14 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   final _subscriberSearch = TextEditingController();
   Timer? _subscriberDelay;
 
+  // Every account, found only by searching.
+  List<AdminAccount>? _accounts;
+  bool _moreAccounts = false;
+  bool _loadingAccounts = false;
+  final _accountSearch = TextEditingController();
+  Timer? _accountDelay;
+  int _accountGeneration = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -80,8 +88,10 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
     }
     _paymentDelay?.cancel();
     _subscriberDelay?.cancel();
+    _accountDelay?.cancel();
     _paymentSearch.dispose();
     _subscriberSearch.dispose();
+    _accountSearch.dispose();
     super.dispose();
   }
 
@@ -158,6 +168,40 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
     }
   }
 
+  Future<void> _loadAccounts({bool more = false}) async {
+    final api = AdminScope.of(context);
+    if (api == null) return;
+    final generation = ++_accountGeneration;
+    final search = _accountSearch.text.trim();
+    if (search.isEmpty) {
+      setState(() {
+        _accounts = null;
+        _moreAccounts = false;
+        _loadingAccounts = false;
+      });
+      return;
+    }
+    setState(() => _loadingAccounts = true);
+    try {
+      final page = await api.findAccounts(
+        search: search,
+        offset: more ? (_accounts?.length ?? 0) : 0,
+      );
+      if (!mounted || generation != _accountGeneration) return;
+      setState(() {
+        _accounts = more ? [...?_accounts, ...page.accounts] : page.accounts;
+        _moreAccounts = page.hasMore;
+        _loadingAccounts = false;
+      });
+    } on AdminException catch (error) {
+      if (!mounted || generation != _accountGeneration) return;
+      setState(() => _loadingAccounts = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(adminFailureMessage(context.l10n, error))),
+      );
+    }
+  }
+
   void _filterPayments(void Function() change) {
     setState(change);
     _loadPayments();
@@ -208,16 +252,16 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
     if (mounted) await _loadPayments();
   }
 
-  Future<void> _openAccount(AdminSubscriber subscriber) async {
+  Future<void> _openAccount(String userId, String? contact) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AccountBillingScreen(
-          userId: subscriber.userId,
-          contact: subscriber.contact,
-        ),
+        builder: (_) => AccountBillingScreen(userId: userId, contact: contact),
       ),
     );
-    if (mounted) await _load();
+    if (mounted) {
+      await _load();
+      if (_accounts != null) await _loadAccounts();
+    }
   }
 
   static int? _price(String text) {
@@ -295,6 +339,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
         _overview(l, metrics),
         _paymentsSection(l, plans),
         _subscribersSection(l),
+        _accountsSection(l),
         _plansSection(l, plans),
         if (_changes.isNotEmpty)
           AdminSection(
@@ -518,8 +563,80 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                 ),
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openAccount(subscriber),
+              onTap: () => _openAccount(subscriber.userId, subscriber.contact),
             ),
+      ],
+    );
+  }
+
+  Widget _accountsSection(AppLocalizations l) {
+    final accounts = _accounts;
+    final dates = MaterialLocalizations.of(context);
+    String date(DateTime at) => dates.formatMediumDate(at.toLocal());
+    return AdminSection(
+      title: l.findAccounts,
+      children: [
+        Text(l.findAccountsIntro),
+        TextField(
+          key: const ValueKey('account-search'),
+          controller: _accountSearch,
+          onChanged: (_) {
+            _accountDelay?.cancel();
+            _accountDelay = Timer(billingSearchDelay, _loadAccounts);
+          },
+          decoration: InputDecoration(
+            labelText: l.searchAccounts,
+            prefixIcon: const Icon(Icons.person_search),
+          ),
+        ),
+        if (accounts == null && _loadingAccounts)
+          const Center(child: VeloraSpinner(size: 24))
+        else if (accounts != null && accounts.isEmpty)
+          Text(l.accountsNone)
+        else if (accounts != null) ...[
+          for (final account in accounts)
+            ListTile(
+              key: ValueKey('account-${account.userId}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                [
+                  ?account.info.name,
+                  account.info.contact ?? l.accountShort(account.userId),
+                ].join(' · '),
+              ),
+              subtitle: Text(
+                [
+                  l.accountResultLine(
+                    switch (account.access) {
+                      AccountAccess.paid => l.accountAccessPaid(
+                        account.planName ?? '',
+                        date(account.endsAt!),
+                      ),
+                      AccountAccess.freeDays => l.accountAccessFree(
+                        date(account.endsAt!),
+                      ),
+                      AccountAccess.none => l.accountAccessNone,
+                    },
+                    account.activeDevices,
+                    dates.formatShortDate(account.info.joinedAt.toLocal()),
+                  ),
+                  if (!account.info.emailVerified) l.accountUnconfirmed,
+                  if (account.info.banned) l.accountBanned,
+                ].join(' · '),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _openAccount(account.userId, account.info.contact),
+            ),
+          if (_moreAccounts)
+            Center(
+              child: VeloraButton(
+                label: l.showMoreAccounts,
+                variant: VeloraButtonVariant.secondary,
+                isLoading: _loadingAccounts,
+                onPressed: () => _loadAccounts(more: true),
+              ),
+            ),
+        ],
       ],
     );
   }

@@ -5842,6 +5842,78 @@ abstract class AppLocalizations {
   /// **'Search by email, phone or account ID'**
   String get searchSubscribers;
 
+  /// No description provided for @findAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Find any account'**
+  String get findAccounts;
+
+  /// No description provided for @findAccountsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Every account, whether or not it has ever paid. Open one to give free days or see its devices.'**
+  String get findAccountsIntro;
+
+  /// No description provided for @searchAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by email, name or account ID'**
+  String get searchAccounts;
+
+  /// No description provided for @accountsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No account matches.'**
+  String get accountsNone;
+
+  /// No description provided for @showMoreAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get showMoreAccounts;
+
+  /// No description provided for @accountAccessPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'{plan} until {date}'**
+  String accountAccessPaid(String plan, String date);
+
+  /// No description provided for @accountAccessFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free days until {date}'**
+  String accountAccessFree(String date);
+
+  /// No description provided for @accountAccessNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No plan'**
+  String get accountAccessNone;
+
+  /// No description provided for @accountResultLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{access} · {devices, plural, =1{1 device} other{{devices} devices}} · joined {date}'**
+  String accountResultLine(String access, int devices, String date);
+
+  /// No description provided for @accountJoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined {date}'**
+  String accountJoined(String date);
+
+  /// No description provided for @accountUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Email not confirmed'**
+  String get accountUnconfirmed;
+
+  /// No description provided for @accountBanned.
+  ///
+  /// In en, this message translates to:
+  /// **'Banned'**
+  String get accountBanned;
+
   /// No description provided for @endingWithin3Days.
   ///
   /// In en, this message translates to:

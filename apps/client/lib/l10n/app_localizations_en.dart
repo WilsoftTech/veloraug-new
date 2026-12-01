@@ -3723,6 +3723,57 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchSubscribers => 'Search by email, phone or account ID';
 
   @override
+  String get findAccounts => 'Find any account';
+
+  @override
+  String get findAccountsIntro =>
+      'Every account, whether or not it has ever paid. Open one to give free days or see its devices.';
+
+  @override
+  String get searchAccounts => 'Search by email, name or account ID';
+
+  @override
+  String get accountsNone => 'No account matches.';
+
+  @override
+  String get showMoreAccounts => 'Show more';
+
+  @override
+  String accountAccessPaid(String plan, String date) {
+    return '$plan until $date';
+  }
+
+  @override
+  String accountAccessFree(String date) {
+    return 'Free days until $date';
+  }
+
+  @override
+  String get accountAccessNone => 'No plan';
+
+  @override
+  String accountResultLine(String access, int devices, String date) {
+    String _temp0 = intl.Intl.pluralLogic(
+      devices,
+      locale: localeName,
+      other: '$devices devices',
+      one: '1 device',
+    );
+    return '$access · $_temp0 · joined $date';
+  }
+
+  @override
+  String accountJoined(String date) {
+    return 'Joined $date';
+  }
+
+  @override
+  String get accountUnconfirmed => 'Email not confirmed';
+
+  @override
+  String get accountBanned => 'Banned';
+
+  @override
   String get endingWithin3Days => 'Ending within 3 days';
 
   @override

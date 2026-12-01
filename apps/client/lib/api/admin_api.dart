@@ -534,9 +534,56 @@ class AdminGrant {
 }
 
 /// One account: passes, payments, grants and devices.
+/// Who an account is, from Neon Auth: its email masked, as a***@example.com.
+class AccountInfo {
+  const AccountInfo({
+    required this.joinedAt,
+    this.contact,
+    this.name,
+    this.emailVerified = true,
+    this.banned = false,
+  });
+
+  final String? contact;
+  final String? name;
+  final DateTime joinedAt;
+  final bool emailVerified;
+  final bool banned;
+}
+
+/// What an account has now: a paid plan, an admin's free days, or nothing.
+enum AccountAccess { paid, freeDays, none }
+
+/// One account found by [AdminApi.findAccounts].
+class AdminAccount {
+  const AdminAccount({
+    required this.userId,
+    required this.info,
+    required this.access,
+    required this.activeDevices,
+    this.planName,
+    this.endsAt,
+  });
+
+  final String userId;
+  final AccountInfo info;
+  final AccountAccess access;
+  final String? planName;
+  final DateTime? endsAt;
+  final int activeDevices;
+}
+
+class AccountSearchPage {
+  const AccountSearchPage({required this.accounts, required this.hasMore});
+
+  final List<AdminAccount> accounts;
+  final bool hasMore;
+}
+
 class AccountBilling {
   const AccountBilling({
     required this.userId,
+    this.info,
     this.passes = const [],
     this.payments = const [],
     this.grants = const [],
@@ -544,6 +591,9 @@ class AccountBilling {
   });
 
   final String userId;
+
+  /// Null when Neon Auth has no such account.
+  final AccountInfo? info;
   final List<AdminPass> passes;
   final List<AdminPayment> payments;
   final List<AdminGrant> grants;
@@ -1541,8 +1591,12 @@ class AdminApi {
     final json = _need<Map<String, Object?>>(
       await _send('GET', '/billing/users/${_id(userId)}'),
     );
+    final info = json['account'];
     return AccountBilling(
       userId: userId,
+      info: info == null
+          ? null
+          : _accountInfo(_need<Map<String, Object?>>(info)),
       passes: [for (final row in _rows(json['passes'])) _pass(row)],
       payments: [for (final row in _rows(json['payments'])) _payment(row)],
       grants: [
@@ -1607,6 +1661,49 @@ class AdminApi {
         : _time(row['completed_at']),
     trackingId: _maybe<String>(row['tracking_id']),
   );
+
+  static AccountInfo _accountInfo(Map<String, Object?> row) => AccountInfo(
+    contact: _maybe<String>(row['contact']),
+    name: _maybe<String>(row['name']),
+    joinedAt: _time(row['joined_at']),
+    emailVerified: _maybe<bool>(row['email_verified']) ?? true,
+    banned: _maybe<bool>(row['banned']) ?? false,
+  );
+
+  /// Every account, with a plan or without, newest first: searched by part
+  /// of an email or name, or an account ID. [offset] pages through them.
+  Future<AccountSearchPage> findAccounts({
+    String search = '',
+    int offset = 0,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        if (search.trim().isNotEmpty) 'q': search.trim(),
+        if (offset > 0) 'offset': '$offset',
+      },
+    ).query;
+    final json = _need<Map<String, Object?>>(
+      await _send('GET', '/billing/users${query.isEmpty ? '' : '?$query'}'),
+    );
+    return AccountSearchPage(
+      hasMore: _need<bool>(json['has_more']),
+      accounts: [
+        for (final row in _rows(json['accounts']))
+          AdminAccount(
+            userId: _need<String>(row['user_id']),
+            info: _accountInfo(row),
+            access: switch (_need<String>(row['access'])) {
+              'paid' => AccountAccess.paid,
+              'free_days' => AccountAccess.freeDays,
+              _ => AccountAccess.none,
+            },
+            planName: _maybe<String>(row['plan_name']),
+            endsAt: row['ends_at'] == null ? null : _time(row['ends_at']),
+            activeDevices: _need<int>(row['active_devices']),
+          ),
+      ],
+    );
+  }
 
   /// Accounts with a pass now, ending soonest first: searched by account,
   /// email or phone, or only those ending within [endingWithinDays].

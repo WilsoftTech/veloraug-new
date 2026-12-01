@@ -78,13 +78,15 @@ def create_test_database() -> str:
         admin_db.execute("create table neon_auth.users_sync (id text, email text)")
         admin_db.execute("insert into neon_auth.users_sync values ('1', 'a@b.test')")
         # As Neon Auth (Better Auth) keeps its users, with the columns
-        # migration 0005's verified_user_id reads.
+        # migrations 0005 and 0023 read.
         admin_db.execute(
             """
             create table neon_auth."user" (
               id uuid primary key default gen_random_uuid(),
+              name text,
               email text not null unique,
               "emailVerified" boolean not null,
+              "createdAt" timestamptz not null default now(),
               banned boolean
             )
             """

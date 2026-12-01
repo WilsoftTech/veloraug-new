@@ -2872,6 +2872,55 @@
   },
   "exportWebOnly": "Exporting works in the browser only.",
   "searchSubscribers": "Search by email, phone or account ID",
+  "findAccounts": "Find any account",
+  "findAccountsIntro": "Every account, whether or not it has ever paid. Open one to give free days or see its devices.",
+  "searchAccounts": "Search by email, name or account ID",
+  "accountsNone": "No account matches.",
+  "showMoreAccounts": "Show more",
+  "accountAccessPaid": "{plan} until {date}",
+  "@accountAccessPaid": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAccessFree": "Free days until {date}",
+  "@accountAccessFree": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAccessNone": "No plan",
+  "accountResultLine": "{access} · {devices, plural, =1{1 device} other{{devices} devices}} · joined {date}",
+  "@accountResultLine": {
+    "placeholders": {
+      "access": {
+        "type": "String"
+      },
+      "devices": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountJoined": "Joined {date}",
+  "@accountJoined": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountUnconfirmed": "Email not confirmed",
+  "accountBanned": "Banned",
   "endingWithin3Days": "Ending within 3 days",
   "paymentContact": "Contact",
   "paymentMethod": "Paid with",

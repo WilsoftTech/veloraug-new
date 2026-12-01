@@ -21,7 +21,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import app_settings, audit, devices, passes
+from app import app_settings, audit, devices, passes, ratelimit
 from app.admin import AdminUser, EditorDatabase
 from app.pesapal import PesapalUnavailable
 from app.viewer_routes import AppDatabase
@@ -199,8 +199,37 @@ class AdminSession(BaseModel):
     last_seen_at: datetime
 
 
+class AccountInfo(BaseModel):
+    """Who the account is, from Neon Auth. The email is masked."""
+
+    contact: str | None
+    name: str | None
+    joined_at: datetime
+    email_verified: bool
+    banned: bool
+
+
+# What an account has now: a payment's pass, an admin's free days, or none.
+Access = Literal["paid", "free_days", "none"]
+
+
+class AccountRow(AccountInfo):
+    user_id: UUID
+    access: Access
+    plan_name: str | None
+    ends_at: datetime | None
+    active_devices: int
+
+
+class AccountPage(BaseModel):
+    accounts: list[AccountRow]
+    has_more: bool
+
+
 class SubscriberDetail(BaseModel):
     user_id: UUID
+    # None when Neon Auth has no such account.
+    account: AccountInfo | None = None
     passes: list[AdminPass]
     payments: list[AdminPayment]
     grants: list[AdminGrant] = []
@@ -489,11 +518,97 @@ def subscribers(
     ]
 
 
-@router.get("/users/{user_id}")
-def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> SubscriberDetail:
-    """One account's passes, payments, devices and what is playing now."""
+# Searching every account: an admin types, so a few searches a second.
+ACCOUNT_SEARCH = ratelimit.Limit(60, 60)
+ACCOUNTS_PAGE = 50
+
+
+def _account_info(row) -> AccountInfo:
+    return AccountInfo(
+        contact=mask_email(row[1]),
+        name=row[2],
+        joined_at=row[3],
+        email_verified=row[4],
+        banned=row[5],
+    )
+
+
+@router.get("/users")
+def find_accounts(
+    request: Request,
+    user: AdminUser,
+    db: EditorDatabase,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    limit: Annotated[int, Query(ge=1, le=ACCOUNTS_PAGE)] = 25,
+    offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
+) -> AccountPage:
+    """Every account, with a pass or without: searched by part of an email
+    or a name, or an account ID. Newest first. Each shows what it has now
+    and its devices. The search itself is never logged."""
+    request.app.state.rate_limiter.check(
+        "account_search", str(user.user_id), ACCOUNT_SEARCH
+    )
     now = _now()
     with db.as_user(user.user_id) as conn:
+        found = conn.execute(
+            "select * from public.find_accounts(%s, %s, %s)",
+            (q or "", limit + 1, offset),
+        ).fetchall()
+        has_more = len(found) > limit
+        found = found[:limit]
+        ids = [row[0] for row in found]
+        current = {
+            row[0]: row[1:]
+            for row in conn.execute(
+                """
+                select distinct on (s.user_id) s.user_id,
+                  s.payment_id is not null,
+                  coalesce(p.plan_name, pp.display_name), s.ends_at
+                from public.passes s
+                left join public.payments p on p.id = s.payment_id
+                left join public.pass_plans pp on pp.id = s.plan_id
+                where s.user_id = any(%s) and s.revoked_at is null
+                  and s.starts_at <= %s and s.ends_at > %s
+                order by s.user_id, s.starts_at
+                """,
+                (ids, now, now),
+            )
+        }
+        device_counts = dict(
+            conn.execute(
+                """
+                select user_id, count(*) from public.devices
+                where user_id = any(%s) and revoked_at is null group by user_id
+                """,
+                (ids,),
+            ).fetchall()
+        )
+    audit.event("admin.accounts_searched", admin_id=user.user_id, count=len(found))
+    accounts = []
+    for row in found:
+        paid, plan_name, ends_at = current.get(row[0], (None, None, None))
+        accounts.append(
+            AccountRow(
+                **_account_info(row).model_dump(),
+                user_id=row[0],
+                access="none" if paid is None else "paid" if paid else "free_days",
+                plan_name=plan_name,
+                ends_at=ends_at,
+                active_devices=device_counts.get(row[0], 0),
+            )
+        )
+    return AccountPage(accounts=accounts, has_more=has_more)
+
+
+@router.get("/users/{user_id}")
+def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> SubscriberDetail:
+    """One account's passes, payments, devices and what is playing now,
+    whether or not it has ever paid."""
+    now = _now()
+    with db.as_user(user.user_id) as conn:
+        found = conn.execute(
+            "select * from public.account_by_id(%s)", (user_id,)
+        ).fetchone()
         pass_rows = conn.execute(
             """
             select s.id, s.payment_id, s.plan_id,
@@ -542,6 +657,7 @@ def subscriber(user_id: UUID, user: AdminUser, db: EditorDatabase) -> Subscriber
     names = list(AdminPass.model_fields)
     return SubscriberDetail(
         user_id=user_id,
+        account=_account_info(found) if found else None,
         passes=[AdminPass(**dict(zip(names, r, strict=True))) for r in pass_rows],
         payments=[_payment(r) for r in payment_rows],
         grants=[
