@@ -7,17 +7,42 @@
 #                                                       # migration has been run
 #   bash /opt/veloraug/repo/infra/deploy.sh --no-pull   # rebuild what's checked out
 #   bash /opt/veloraug/repo/infra/deploy.sh --check-paid-runtime  # inspect only
+#   bash /opt/veloraug/repo/infra/deploy.sh --media-status  # what the media
+#                                                       # worker holds; inspect only
 #
 # It stops, changing nothing that is running, if the settings files are
 # missing or readable by others, or if the pull brings a migration and
 # --migrated wasn't given. Migrations are never run here: the owner runs them
 # from their own terminal, as before. It ends with the health checks.
+#
+# When the build changes the media worker's image while it is converting or
+# publishing, it also stops, unless told what to do with that work:
+#   --media-wait  the worker finishes what it holds, taking nothing new, then
+#                 the deploy goes ahead. Up to MEDIA_WAIT_MINUTES (90) minutes;
+#                 past that the worker carries on as before and nothing restarts.
+#   --media-now   restart now. The worker hands its work back as it stops: a
+#                 conversion starts again from the beginning, a publish sends
+#                 its files again. Nothing is lost or counted as a failure.
+# See docs/operations/MEDIA_STORAGE_RUNBOOK.md, "Deploying while media work is
+# in progress".
 set -euo pipefail
 
 ROOT=/opt/veloraug
 REPO="$ROOT/repo"
 COMPOSE=(docker compose -f "$REPO/infra/compose.prod.yaml")
 PUBLIC_HEALTH=https://api.veloraug.com/health
+
+media_activity() {
+  # 0: the worker holds nothing; 3: it does; anything else: unknown.
+  docker exec -i "$1" python -B - < "$REPO/infra/media_activity.py"
+}
+
+if [[ $# == 1 && $1 == --media-status ]]; then
+  worker=$("${COMPOSE[@]}" ps -q media-worker)
+  [[ -n "$worker" ]] || { echo "The media worker is not running." >&2; exit 1; }
+  media_activity "$worker" || true
+  exit
+fi
 
 if [[ $# == 1 && $1 == --check-paid-runtime ]]; then
   container=$("${COMPOSE[@]}" ps -q api)
@@ -36,10 +61,15 @@ fi
 
 migrated=false
 pull=true
+media="ask"
+MEDIA_WAIT_MINUTES=${MEDIA_WAIT_MINUTES:-90}
+[[ "$MEDIA_WAIT_MINUTES" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "MEDIA_WAIT_MINUTES must be whole minutes" >&2; exit 2; }
 for arg in "$@"; do
   case "$arg" in
     --migrated) migrated=true ;;
     --no-pull) pull=false ;;
+    --media-wait) media="wait" ;;
+    --media-now) media="now" ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -100,6 +130,70 @@ say "Building"
 say "Checking API settings before restart"
 "${COMPOSE[@]}" run --rm --no-deps -T api python -c 'from app.config import Settings; Settings()' \
   || fail "the API refuses its settings (above); nothing was restarted"
+
+say "Media work in progress"
+# The converter and the worker share one image. When it hasn't changed,
+# neither restarts and nothing below is needed.
+worker=$("${COMPOSE[@]}" ps -q media-worker)
+restart_media=false
+if [[ -n "$worker" ]]; then
+  running=$(docker inspect --format '{{.Image}}' "$worker")
+  built=$(docker image inspect --format '{{.Id}}' veloraug-media-worker:prod)
+  [[ "$running" == "$built" ]] || restart_media=true
+fi
+if ! $restart_media; then
+  echo "The media worker's image is unchanged, or it isn't running: it isn't restarted."
+else
+  activity=0
+  media_activity "$worker" || activity=$?
+  if [[ $activity == 3 ]]; then
+    case $media in
+      now)
+        echo "Restarting it now (--media-now): it hands this work back as it stops."
+        ;;
+      wait)
+        docker exec "$worker" python -B -c 'from app.media_worker import DRAIN_NAME' 2>/dev/null           || fail "the running worker is from before draining, so it can't be asked
+to finish and wait. Deploy when it holds nothing (--media-status), or with
+--media-now. Nothing was restarted."
+        docker exec "$worker" rm -f /tmp/veloraug-drained
+        docker exec "$worker" touch /tmp/veloraug-drain
+        echo "Asked the worker to finish what it holds and take nothing new."
+        echo "Waiting up to $MEDIA_WAIT_MINUTES min; Ctrl-C leaves it draining until it restarts."
+        drained=false
+        for ((tick = 1; tick <= MEDIA_WAIT_MINUTES * 6; tick++)); do
+          if docker exec "$worker" test -f /tmp/veloraug-drained; then
+            drained=true
+            break
+          fi
+          if ((tick % 30 == 0)); then
+            media_activity "$worker" || true
+          fi
+          sleep 10
+        done
+        if ! $drained; then
+          docker exec "$worker" rm -f /tmp/veloraug-drain || true
+          fail "the worker was still busy after $MEDIA_WAIT_MINUTES min. It has gone
+back to work as before; nothing was restarted. Try again later, or with
+--media-now."
+        fi
+        echo "The worker holds nothing now."
+        ;;
+      *)
+        fail "the media worker is busy (above), and this deploy restarts it. Run
+again with --media-wait to let it finish first, or --media-now to restart it
+now and have it start that work again. The new images are built; nothing
+was restarted."
+        ;;
+    esac
+  elif [[ $activity != 0 ]]; then
+    [[ $media == now ]] || fail "couldn't tell what the media worker holds (above).
+Run again with --media-now to restart it regardless. Nothing was restarted."
+  fi
+  say "Stopping the media worker"
+  # SIGTERM, then up to stop_grace_period for it to hand back what it holds.
+  "${COMPOSE[@]}" stop media-worker
+  "${COMPOSE[@]}" logs --no-log-prefix --since 5m media-worker 2>/dev/null     | grep -E 'handed back|media worker stopped' || true
+fi
 
 say "Starting"
 "${COMPOSE[@]}" up -d --remove-orphans

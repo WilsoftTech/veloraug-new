@@ -184,6 +184,10 @@ services:
     mem_limit: 2g
     pids_limit: 256
     tmpfs: ["/tmp:size=256m"]
+    # On SIGTERM it hands back what it holds: a conversion within seconds, a
+    # publish once the file being sent is done. A large download file can
+    # take a minute or more. Past this, SIGKILL, and the lease runs out.
+    stop_grace_period: 3m
     env_file:
       - path: /opt/veloraug/env/media.env
         required: true
