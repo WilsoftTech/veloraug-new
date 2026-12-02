@@ -1,29 +1,39 @@
-# The media worker's image, used locally and on the server.
-# The API's code and packages, plus FFmpeg from Debian. See "Uploads" in
-# README.md and docs/step-07a-uploads-plan.md.
-FROM python:3.13-slim-trixie
+# The media worker's image, used locally and on the server, by the worker and
+# the media converter. The API's code and packages, plus FFmpeg. See
+# "Uploads" in README.md and docs/step-07a-uploads-plan.md.
+#
+# On Wolfi, as Dockerfile: a minimal Linux for containers whose packages,
+# FFmpeg's included, are patched within days. See "Container package audit"
+# in infra/README.md. The base is pinned by digest (amd64 and arm64); its
+# packages are upgraded as the image builds.
+ARG WOLFI=cgr.dev/chainguard/wolfi-base@sha256:37b0731176b66bf79b928f00b7f0c650d18c633a862ac6b131eef58d2072e709
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
+# --- Packages: installed with pip here, which the final image doesn't carry.
+FROM ${WOLFI} AS packages
+RUN apk add --no-cache python-3.13 py3.13-pip
+COPY requirements.txt requirements-worker.txt /tmp/
+RUN python3.13 -m venv --without-pip /opt/venv \
+    && python3.13 -m pip --python /opt/venv/bin/python install \
+       --no-cache-dir --disable-pip-version-check -r /tmp/requirements-worker.txt
+
+# --- The worker and converter.
+FROM ${WOLFI}
+RUN apk upgrade --no-cache && apk add --no-cache python-3.13 ffmpeg
+
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Debian's security updates released since the base image was built, then
-# FFmpeg.
-RUN apt-get update \
-    && apt-get upgrade --yes --no-install-recommends \
-    && apt-get install --yes --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=packages /opt/venv /opt/venv
 
 WORKDIR /srv/api
-
-# pip is removed once the packages are in, as in Dockerfile.
-COPY requirements.txt requirements-worker.txt ./
-RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-worker.txt \
-    && pip uninstall --yes pip
-
 COPY app ./app
 
-# The files above stay owned by root, so this user can read but not change them.
-RUN useradd --system --no-create-home --shell /usr/sbin/nologin veloraug
+# The files above stay owned by root, so this user can read but not change
+# them. Compose runs the worker and converter as 1000:1000; this user is for
+# running the image on its own. UID 999, as on the Debian image before.
+RUN addgroup -S -g 999 veloraug \
+    && adduser -S -D -H -u 999 -G veloraug -s /sbin/nologin veloraug
 USER veloraug
 
 CMD ["python", "-m", "app.media_worker"]
