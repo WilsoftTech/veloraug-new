@@ -130,6 +130,7 @@ class AdminEdition {
     this.sourceTrailerKey,
     this.publishedAt,
     this.ageRating,
+    this.sharedWith = 0,
   });
 
   final String id;
@@ -183,6 +184,10 @@ class AdminEdition {
   /// The source's age rating, set by an admin and shared by every VJ's
   /// edition of the title: one of [ageRatingCodes], or null.
   final String? ageRating;
+
+  /// How many other titles share its details: changing the age rating
+  /// changes theirs too, unless it is given its own copy first.
+  final int sharedWith;
 
   /// TMDB was asked and has nothing, or couldn't be reached, and no details
   /// are chosen yet: they need typing in, or another search.
@@ -820,6 +825,69 @@ class ManualDetails {
   };
 }
 
+/// A published title whose details, poster and backdrop can be reused.
+class PublishedTitle {
+  const PublishedTitle({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.publishedAt,
+    this.posterUrl,
+    this.vjName,
+    this.firstSeason,
+    this.firstEpisode,
+    this.hasOverview = false,
+    this.hasTrailer = false,
+    this.hasBackdrop = false,
+    this.categories = const [],
+  });
+
+  final String id;
+  final EditionKind kind;
+  final String title;
+  final DateTime publishedAt;
+  final String? posterUrl;
+  final String? vjName;
+
+  /// A series' first published episode.
+  final int? firstSeason;
+  final int? firstEpisode;
+
+  /// Its own extras, which can be copied when ticked.
+  final bool hasOverview;
+  final bool hasTrailer;
+  final bool hasBackdrop;
+  final List<String> categories;
+}
+
+/// A published title to share the details, poster and backdrop of, and
+/// which of its own extras to copy too. Nothing extra by default.
+class ReuseChoice {
+  const ReuseChoice({
+    required this.editionId,
+    this.copyOverview = false,
+    this.copyTrailer = false,
+    this.copyCategories = false,
+    this.replace = false,
+  });
+
+  final String editionId;
+  final bool copyOverview;
+  final bool copyTrailer;
+  final bool copyCategories;
+
+  /// Over what the title already has. Off: only what it lacks is filled.
+  final bool replace;
+
+  Map<String, Object?> toJson() => {
+    'edition_id': editionId,
+    'copy_overview': copyOverview,
+    'copy_trailer': copyTrailer,
+    'copy_categories': copyCategories,
+    'replace': replace,
+  };
+}
+
 /// What a TMDB search found: `clear`, `choose`, `none` or `failed`.
 class LookupResult {
   const LookupResult({required this.outcome, required this.edition});
@@ -1166,6 +1234,7 @@ class AdminApi {
     String? trailer,
     String? backdropPath,
     String? ageRating,
+    bool separateDetails = false,
   }) async => _edition(
     await _send('PATCH', '/editions/${_id(id)}', {
       'display_title': ?title,
@@ -1175,6 +1244,7 @@ class AdminApi {
       'trailer': ?trailer,
       'backdrop_path': ?backdropPath,
       'age_rating': ?ageRating,
+      if (separateDetails) 'separate_details': true,
     }),
   );
 
@@ -1291,28 +1361,59 @@ class AdminApi {
     );
   }
 
-  Future<List<({String id, String title, String? poster, String? vj})>>
-  movieMetadataOptions(String id, String query) async {
-    final value = Uri.encodeQueryComponent(query);
-    final result = await _send(
-      'GET',
-      '/editions/${_id(id)}/movie-metadata?q=$value',
-    );
+  /// Published titles to reuse the details of, by title: at most 20.
+  Future<List<PublishedTitle>> publishedTitles(
+    String query, {
+    EditionKind? kind,
+    String? exclude,
+  }) async {
+    final params = Uri(
+      queryParameters: {
+        'q': query,
+        if (kind != null)
+          'kind': kind == EditionKind.series ? 'series' : 'movie',
+        'exclude': ?exclude,
+      },
+    ).query;
+    final result = await _send('GET', '/published-titles?$params');
     return [
-      for (final value in _rows(result))
-        (
-          id: _need<String>(value['id']),
-          title: _need<String>(value['title']),
-          poster: safeImageUrl(value['poster_url'], gateway: mediaBaseUrl),
-          vj: _maybe<String>(value['vj_name']),
+      for (final row in _rows(result))
+        PublishedTitle(
+          id: _need<String>(row['id']),
+          kind: row['kind'] == 'series'
+              ? EditionKind.series
+              : EditionKind.movie,
+          title: _need<String>(row['title']),
+          publishedAt: _time(row['published_at']),
+          posterUrl: safeImageUrl(row['poster_url'], gateway: mediaBaseUrl),
+          vjName: _maybe<String>(row['vj_name']),
+          firstSeason: switch (row['first_episode']) {
+            [final int season, int _] => season,
+            _ => null,
+          },
+          firstEpisode: switch (row['first_episode']) {
+            [int _, final int episode] => episode,
+            _ => null,
+          },
+          hasOverview: _need<bool>(row['has_overview'] ?? false),
+          hasTrailer: _need<bool>(row['has_trailer'] ?? false),
+          hasBackdrop: _need<bool>(row['has_backdrop'] ?? false),
+          categories: [
+            for (final name in _need<List<Object?>>(
+              row['categories'] ?? const [],
+            ))
+              _need<String>(name),
+          ],
         ),
     ];
   }
 
-  Future<AdminEdition> reuseMovieMetadata(String id, String donorId) async =>
+  /// Shares a published title's details, poster and backdrop, and the
+  /// extras [choice] ticks.
+  Future<AdminEdition> reuseTitleDetails(String id, ReuseChoice choice) async =>
       _edition(
         await _send('PUT', '/editions/${_id(id)}/source', {
-          'reuse_edition_id': donorId,
+          'reuse': choice.toJson(),
         }),
       );
 
@@ -2226,6 +2327,7 @@ class AdminApi {
           ? null
           : _time(json['published_at']),
       ageRating: parseAgeRating(json['age_rating']),
+      sharedWith: _maybe<int>(json['shared_with']) ?? 0,
     );
   }
 

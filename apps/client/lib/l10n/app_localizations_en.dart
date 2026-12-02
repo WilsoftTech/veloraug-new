@@ -2590,21 +2590,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchListEmptyHelp => 'Add movies or episodes to watch later.';
 
   @override
-  String get reuseMovieDetails => 'Use details from another movie';
-
-  @override
-  String get reuseMovieSearchHelp =>
-      'Search published movies by title. Try the title without its part number.';
-
-  @override
   String get reuseMovieQueryLength => 'Enter 2 to 120 characters to search.';
-
-  @override
-  String get reuseMovieNoResults => 'No published movies match that title.';
-
-  @override
-  String get reuseMovieConfirm =>
-      'Choose a movie to share its details. Its poster and VJ credit fill any empty fields. Your title and video stay as they are.';
 
   @override
   String ratingValue(double rating) {
@@ -4461,4 +4447,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailsMissingFromTmdb => 'Details missing from TMDB';
+
+  @override
+  String get reuseTitleDetails => 'Use details from a published title';
+
+  @override
+  String get reuseSearchHelpMovie =>
+      'Search published movies by title. Try it without its part number.';
+
+  @override
+  String get reuseSearchHelpSeries =>
+      'Search published series by title. Try it without its season number.';
+
+  @override
+  String get reuseNoResults => 'No published titles match that.';
+
+  @override
+  String reuseFirstEpisode(int season, int episode, String date) {
+    return 'S$season E$episode published $date';
+  }
+
+  @override
+  String get reuseShared =>
+      'Its details, poster and backdrop are shared, not uploaded again. Also copy its own:';
+
+  @override
+  String get reuseCopyDescription => 'Description';
+
+  @override
+  String get reuseItHasNone => 'It has none';
+
+  @override
+  String get reuseReplace => 'Replace what this title already has';
+
+  @override
+  String get reuseReplaceHelp =>
+      'Off: only what this title is missing is filled in.';
+
+  @override
+  String get reuseUse => 'Use these details';
+
+  @override
+  String get detailsSamePublished => 'Same as a published title';
+
+  @override
+  String get detailsSamePublishedHelp =>
+      'Share a published title\'s details, poster and backdrop. Nothing is typed or uploaded again.';
+
+  @override
+  String get choosePublishedTitle => 'Choose a published title';
+
+  @override
+  String get changePublishedTitle => 'Choose another';
+
+  @override
+  String get reuseChooseFirst =>
+      'Choose the published title to share details with, or pick another way.';
+
+  @override
+  String sharedDetailsNote(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count other titles share these details.',
+      one: '1 other title shares these details.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sharedDetailsTitle => 'These details are shared';
+
+  @override
+  String sharedDetailsMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count other titles use these details.',
+      one: '1 other title uses these details.',
+    );
+    return '$_temp0 Change the age rating for all of them, or give this title its own copy first? Its own copy no longer follows TMDB, nor shows TMDB\'s rating.';
+  }
+
+  @override
+  String get sharedChangeAll => 'Change for all';
+
+  @override
+  String get sharedOwnCopy => 'Own copy for this title';
 }

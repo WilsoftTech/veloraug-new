@@ -69,6 +69,7 @@ Map<String, Object?> edition(
   String? overview,
   String? trailer,
   String? ageRating,
+  int sharedWith = 0,
 }) => {
   'id': id,
   'kind': kind,
@@ -97,7 +98,38 @@ Map<String, Object?> edition(
   'trailer_key': trailer,
   'source_trailer_key': 'tmdbTrailer1',
   'age_rating': ageRating,
+  'shared_with': sharedWith,
 };
+
+/// A published title, as GET /published-titles lists it.
+Map<String, Object?> publishedTitle(
+  String id,
+  String title, {
+  String kind = 'movie',
+  bool overview = true,
+  bool trailer = false,
+  List<String> categories = const ['Kids'],
+}) => {
+  'id': id,
+  'kind': kind,
+  'title': title,
+  'poster_url': null,
+  'vj_name': 'VJ Emmy',
+  'published_at': '2026-11-03T10:00:00Z',
+  'first_episode': kind == 'series' ? [1, 1] : null,
+  'has_overview': overview,
+  'has_trailer': trailer,
+  'has_backdrop': true,
+  'categories': categories,
+};
+
+/// Searches the reuse dialog for [query] and picks [title].
+Future<void> pickPublished(WidgetTester tester, String title) async {
+  await tester.tap(find.byTooltip('Search'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(title).last);
+  await tester.pumpAndSettle();
+}
 
 /// Picks [label] in the age rating dropdown.
 Future<void> chooseAgeRating(WidgetTester tester, String label) async {
@@ -825,6 +857,62 @@ void main() {
       expect(find.byType(DraftScreen), findsOneWidget);
     });
 
+    testWidgets("a new draft shares a published title's details", (
+      tester,
+    ) async {
+      final api = newDraftApi();
+      api.admin['GET /published-titles'] = (_) =>
+          json([publishedTitle('p1', 'Kattalan 1')]);
+      await openNewDraft(tester, api);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Kattalan 2',
+      );
+      await chooseVj(tester);
+      await tester.tap(find.text('Same as a published title'));
+      await tester.pumpAndSettle();
+      // Not chosen yet: Create says so, and makes nothing.
+      await create(tester);
+      expect(
+        find.text(
+          'Choose the published title to share details with, or pick '
+          'another way.',
+        ),
+        findsOneWidget,
+      );
+      expect(api.adminCalls, isNot(contains('POST /drafts')));
+      ScaffoldMessenger.of(
+        tester.element(find.byType(NewDraftScreen)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Choose a published title'));
+      await tester.tap(find.text('Choose a published title'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kattalan 1'));
+      await tester.pumpAndSettle();
+      // A new draft has nothing to replace.
+      expect(find.byKey(const ValueKey('replace')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('copy-categories')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(VeloraButton, 'Use these details'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reuse-chosen')), findsOneWidget);
+      await create(tester);
+
+      expect(body(api, '/editions/d9/source'), {
+        'reuse': {
+          'edition_id': 'p1',
+          'copy_overview': false,
+          'copy_trailer': false,
+          'copy_categories': true,
+          'replace': false,
+        },
+      });
+      expect(api.adminCalls, isNot(contains('POST /editions/d9/tmdb/search')));
+    });
+
     testWidgets('typed details take an age rating and a trailer', (
       tester,
     ) async {
@@ -1113,6 +1201,103 @@ void main() {
         },
       });
       expect(api.adminCalls, isNot(contains('POST /images')));
+    });
+
+    testWidgets("a published title's details are reused, extras only "
+        'when ticked', (tester) async {
+      final api = adminApi(drafts: [edition('d1', title: 'Kattalan 2')]);
+      api.admin['GET /published-titles'] = (_) =>
+          json([publishedTitle('p1', 'Kattalan 1')]);
+      api.admin['PUT /editions/d1/source'] = (_) =>
+          json(edition('d1', title: 'Kattalan 2', detailsFrom: 'manual'));
+      await openDraft(tester, api, 'Kattalan 2');
+
+      final open = find.widgetWithText(
+        VeloraButton,
+        'Use details from a published title',
+      );
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+
+      // Searched at once for the draft's own title, without itself.
+      final search = api.requests.lastWhere(
+        (r) => r.url.path.endsWith('/published-titles'),
+      );
+      expect(search.url.queryParameters, {
+        'q': 'Kattalan 2',
+        'kind': 'movie',
+        'exclude': 'd1',
+      });
+      expect(find.text('VJ Emmy · Published Nov 3, 2026'), findsOneWidget);
+      await tester.tap(find.text('Kattalan 1'));
+      await tester.pumpAndSettle();
+      // Nothing extra is ticked; what it lacks can't be.
+      for (final key in ['copy-overview', 'copy-trailer', 'copy-categories']) {
+        expect(
+          tester.widget<CheckboxListTile>(find.byKey(ValueKey(key))).value,
+          isFalse,
+        );
+      }
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.byKey(const ValueKey('copy-trailer')),
+            )
+            .onChanged,
+        isNull,
+      );
+      await tester.tap(find.byKey(const ValueKey('copy-overview')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(VeloraButton, 'Use these details'));
+      await tester.pumpAndSettle();
+
+      expect(body(api, '/editions/d1/source'), {
+        'reuse': {
+          'edition_id': 'p1',
+          'copy_overview': true,
+          'copy_trailer': false,
+          'copy_categories': false,
+          'replace': false,
+        },
+      });
+    });
+
+    testWidgets('a series reuses a series, shown by its first episode', (
+      tester,
+    ) async {
+      final api = adminApi(
+        drafts: [edition('d1', title: 'Kabaka', kind: 'series')],
+      );
+      api.admin['GET /published-titles'] = (_) =>
+          json([publishedTitle('p1', 'Kabaka', kind: 'series')]);
+      await openDraft(tester, api, 'Kabaka');
+
+      final open = find.widgetWithText(
+        VeloraButton,
+        'Use details from a published title',
+      );
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+
+      final search = api.requests.lastWhere(
+        (r) => r.url.path.endsWith('/published-titles'),
+      );
+      expect(search.url.queryParameters['kind'], 'series');
+      expect(
+        find.text('VJ Emmy · S1 E1 published Nov 3, 2026'),
+        findsOneWidget,
+      );
+      // Nothing chosen yet: nothing to use.
+      expect(
+        tester
+            .widget<VeloraButton>(
+              find.widgetWithText(VeloraButton, 'Use these details'),
+            )
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('a suggested credit needs confirming', (tester) async {
@@ -1658,6 +1843,71 @@ void main() {
 
       final request = api.requests.lastWhere((r) => r.method == 'PATCH');
       expect(jsonDecode(request.body), {'age_rating': '13'});
+    });
+
+    for (final (choice, separate) in [
+      ('Own copy for this title', true),
+      ('Change for all', false),
+    ]) {
+      testWidgets('a shared age rating asks first: $choice', (tester) async {
+        final shared = edition(
+          'd1',
+          status: 'published',
+          missing: const [],
+          vj: 'VJ Junior',
+          detailsFrom: 'tmdb',
+          publishedAt: '2026-11-03T10:00:00Z',
+          sharedWith: 2,
+        );
+        final api = adminApi(drafts: [shared]);
+        api.admin['PATCH /editions/d1'] = (_) => json(shared);
+        await openDraft(tester, api, 'Fast X');
+
+        expect(
+          find.text('2 other titles share these details.'),
+          findsOneWidget,
+        );
+        await chooseAgeRating(tester, '16+');
+        await tester.ensureVisible(find.text('Save details'));
+        await tester.tap(find.text('Save details'));
+        await tester.pumpAndSettle();
+        expect(find.text('These details are shared'), findsOneWidget);
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+
+        final request = api.requests.lastWhere((r) => r.method == 'PATCH');
+        expect(jsonDecode(request.body), {
+          'age_rating': '16',
+          if (separate) 'separate_details': true,
+        });
+      });
+    }
+
+    testWidgets('a shared age rating is left alone when cancelled', (
+      tester,
+    ) async {
+      final api = adminApi(
+        drafts: [
+          edition(
+            'd1',
+            status: 'published',
+            missing: const [],
+            detailsFrom: 'tmdb',
+            publishedAt: '2026-11-03T10:00:00Z',
+            sharedWith: 1,
+          ),
+        ],
+      );
+      await openDraft(tester, api, 'Fast X');
+
+      await chooseAgeRating(tester, '7+');
+      await tester.ensureVisible(find.text('Save details'));
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
     });
 
     testWidgets('Not set clears the age rating', (tester) async {

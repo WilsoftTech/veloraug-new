@@ -2039,11 +2039,7 @@
   "watchListLoadFailed": "Couldn't load your Watch List",
   "watchListEmpty": "Your Watch List is empty",
   "watchListEmptyHelp": "Add movies or episodes to watch later.",
-  "reuseMovieDetails": "Use details from another movie",
-  "reuseMovieSearchHelp": "Search published movies by title. Try the title without its part number.",
   "reuseMovieQueryLength": "Enter 2 to 120 characters to search.",
-  "reuseMovieNoResults": "No published movies match that title.",
-  "reuseMovieConfirm": "Choose a movie to share its details. Its poster and VJ credit fill any empty fields. Your title and video stay as they are.",
   "ratingValue": "{rating}",
   "@ratingValue": {
     "description": "TMDB's rating out of 10, beside a star, such as 7.4.",
@@ -3327,5 +3323,40 @@
   "trailerOptional": "Trailer, a YouTube address (optional)",
   "chooseBackdrop": "Choose a backdrop (optional)",
   "backdropChosen": "Backdrop chosen. It is uploaded when you save.",
-  "detailsMissingFromTmdb": "Details missing from TMDB"
+  "detailsMissingFromTmdb": "Details missing from TMDB",
+  "reuseTitleDetails": "Use details from a published title",
+  "reuseSearchHelpMovie": "Search published movies by title. Try it without its part number.",
+  "reuseSearchHelpSeries": "Search published series by title. Try it without its season number.",
+  "reuseNoResults": "No published titles match that.",
+  "reuseFirstEpisode": "S{season} E{episode} published {date}",
+  "@reuseFirstEpisode": {
+    "description": "When a series' first episode was published, in the list of titles to reuse.",
+    "placeholders": {
+      "season": {"type": "int"},
+      "episode": {"type": "int"},
+      "date": {"type": "String"}
+    }
+  },
+  "reuseShared": "Its details, poster and backdrop are shared, not uploaded again. Also copy its own:",
+  "reuseCopyDescription": "Description",
+  "reuseItHasNone": "It has none",
+  "reuseReplace": "Replace what this title already has",
+  "reuseReplaceHelp": "Off: only what this title is missing is filled in.",
+  "reuseUse": "Use these details",
+  "detailsSamePublished": "Same as a published title",
+  "detailsSamePublishedHelp": "Share a published title's details, poster and backdrop. Nothing is typed or uploaded again.",
+  "choosePublishedTitle": "Choose a published title",
+  "changePublishedTitle": "Choose another",
+  "reuseChooseFirst": "Choose the published title to share details with, or pick another way.",
+  "sharedDetailsNote": "{count, plural, =1{1 other title shares these details.} other{{count} other titles share these details.}}",
+  "@sharedDetailsNote": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "sharedDetailsTitle": "These details are shared",
+  "sharedDetailsMessage": "{count, plural, =1{1 other title uses these details.} other{{count} other titles use these details.}} Change the age rating for all of them, or give this title its own copy first? Its own copy no longer follows TMDB, nor shows TMDB's rating.",
+  "@sharedDetailsMessage": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "sharedChangeAll": "Change for all",
+  "sharedOwnCopy": "Own copy for this title"
 }

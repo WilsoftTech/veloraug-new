@@ -13,6 +13,7 @@ import pytest
 from migrations.connection import UnsafeConnection
 from scripts.copy_to_production import (
     CopyError,
+    Edition,
     check_pair,
     copy_to_production,
 )
@@ -73,6 +74,32 @@ def test_different_branches_are_accepted():
     first, second = check_pair(a, b)
     assert "ep-a-1" in first and "ep-b-2" in second
     assert "pw" not in first + second
+
+
+def test_the_poster_backdrop_and_photo_are_copied_once_each():
+    """A backdrop of its own is copied too, and a poster reused from another
+    title is copied from that title's folder."""
+    other = uuid.uuid4()
+    found = Edition(
+        edition={
+            "poster_path": f"posters/{other}/poster1234567890ab.jpg",
+            "backdrop_path": f"posters/{other}/poster1234567890ab.jpg",
+        },
+        language={},
+        vj={"photo_path": "vjs/x/photo1234567890ab.jpg"},
+        source={},
+    )
+    assert found.images() == [
+        f"posters/{other}/poster1234567890ab.jpg",
+        "vjs/x/photo1234567890ab.jpg",
+    ]
+    tmdb = Edition(
+        edition={"poster_path": "/tmdb.jpg", "backdrop_path": None},
+        language={},
+        vj={},
+        source={},
+    )
+    assert tmdb.images() == []
 
 
 # --- Two real databases ----------------------------------------------------------

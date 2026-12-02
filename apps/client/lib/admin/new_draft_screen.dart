@@ -6,6 +6,7 @@ import '../api/admin_api.dart';
 import '../api/catalogue_api.dart' show EditionKind;
 import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
+import '../widgets/movie_poster.dart';
 import '../widgets/screen_body.dart';
 import '../widgets/velora_button.dart';
 import '../widgets/velora_text_field.dart';
@@ -14,6 +15,7 @@ import 'category_input.dart';
 import 'draft_screen.dart';
 import 'image_picker.dart';
 import 'manual_details_dialog.dart';
+import 'reuse_details_dialog.dart';
 import 'uploads/file_names.dart' show isVideoFileName, maxVideoBytes;
 import 'uploads/upload_queue.dart';
 import 'uploads/uploads_view.dart' show UploadsScope, formatBytes;
@@ -28,6 +30,10 @@ enum DetailsSource {
 
   /// Left for the draft screen.
   later,
+
+  /// Shared with a published title of the same kind: its details, poster
+  /// and backdrop, and the extras ticked.
+  published,
 }
 
 /// Starts a draft with everything known about it: movie or series, title,
@@ -69,6 +75,9 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
   /// With typed-in details: uploaded once the draft is made.
   PickedImage? _backdrop;
   String? _ageRating;
+
+  /// With details from a published title: which, and what to copy.
+  ReuseResult? _reuse;
   PickedVideo? _video;
 
   List<AdminVj> _vjs = const [];
@@ -235,9 +244,24 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
         : null;
   }
 
+  Future<void> _chooseReuse() async {
+    final chosen = await chooseTitleToReuse(
+      context,
+      kind: _kind,
+      initialQuery: _title.text.trim(),
+      offerReplace: false,
+    );
+    if (chosen != null && mounted) setState(() => _reuse = chosen);
+  }
+
   Future<void> _create() async {
     final l = context.l10n;
     if (!(_form.currentState?.validate() ?? false)) return;
+    if (_newEdition && _details == DetailsSource.published && _reuse == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l.reuseChooseFirst)));
+      return;
+    }
     final api = AdminScope.of(context);
     if (api == null) return;
     final queue = UploadsScope.of(context);
@@ -326,6 +350,13 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
               ),
             ),
           );
+        case DetailsSource.published:
+          if (_reuse case final reuse?) {
+            await step(
+              l.details,
+              () => api.reuseTitleDetails(editionId, reuse.choice),
+            );
+          }
         case DetailsSource.later:
           break;
       }
@@ -430,8 +461,12 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
                         ),
                       ],
                       selected: {_kind},
-                      onSelectionChanged: (kinds) =>
-                          setState(() => _kind = kinds.first),
+                      onSelectionChanged: (kinds) => setState(() {
+                        _kind = kinds.first;
+                        // A movie's details can't be a series', nor the
+                        // other way round.
+                        if (_reuse?.title.kind != _kind) _reuse = null;
+                      }),
                     ),
                     if (series) ...[
                       DropdownButtonFormField<String?>(
@@ -599,6 +634,11 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
                             icon: const Icon(Icons.edit_note),
                           ),
                           ButtonSegment(
+                            value: DetailsSource.published,
+                            label: Text(l.detailsSamePublished),
+                            icon: const Icon(Icons.copy_outlined),
+                          ),
+                          ButtonSegment(
                             value: DetailsSource.later,
                             label: Text(l.detailsLater),
                           ),
@@ -611,7 +651,34 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
                         DetailsSource.tmdb => l.detailsFromTmdbHelp,
                         DetailsSource.typed => l.detailsTypedHelp,
                         DetailsSource.later => l.detailsLaterHelp,
+                        DetailsSource.published => l.detailsSamePublishedHelp,
                       }),
+                      if (_details == DetailsSource.published) ...[
+                        if (_reuse case final reuse?)
+                          ListTile(
+                            key: const ValueKey('reuse-chosen'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: SizedBox(
+                              width: 36,
+                              child: MoviePoster(url: reuse.title.posterUrl),
+                            ),
+                            title: Text(reuse.title.title),
+                            subtitle: Text(
+                              publishedTitleLine(context, reuse.title),
+                            ),
+                          ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: VeloraButton(
+                            label: _reuse == null
+                                ? l.choosePublishedTitle
+                                : l.changePublishedTitle,
+                            icon: Icons.search,
+                            variant: VeloraButtonVariant.secondary,
+                            onPressed: _chooseReuse,
+                          ),
+                        ),
+                      ],
                       if (_details == DetailsSource.typed) ...[
                         VeloraTextField(
                           label: l.overviewOptional,
