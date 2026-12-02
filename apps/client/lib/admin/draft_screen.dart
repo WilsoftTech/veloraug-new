@@ -16,6 +16,7 @@ import 'admin_common.dart';
 import 'category_input.dart';
 import 'image_picker.dart';
 import 'manual_details_dialog.dart';
+import 'reuse_details_dialog.dart';
 import 'uploads/uploads_view.dart' show UploadsScope;
 
 /// One edition, as an admin works on it: its videos and upload keys, a
@@ -578,13 +579,12 @@ class _DraftScreenState extends State<DraftScreen> {
               variant: VeloraButtonVariant.secondary,
               onPressed: () => _typeDetails(edition),
             ),
-            if (edition.kind == EditionKind.movie)
-              VeloraButton(
-                label: l.reuseMovieDetails,
-                icon: Icons.copy_outlined,
-                variant: VeloraButtonVariant.secondary,
-                onPressed: _busy ? null : () => _reuseMovieDetails(edition),
-              ),
+            VeloraButton(
+              label: l.reuseTitleDetails,
+              icon: Icons.copy_outlined,
+              variant: VeloraButtonVariant.secondary,
+              onPressed: _busy ? null : () => _reuseDetails(edition),
+            ),
           ],
         ),
       ],
@@ -612,61 +612,15 @@ class _DraftScreenState extends State<DraftScreen> {
     });
   }
 
-  Future<void> _reuseMovieDetails(AdminEdition edition) async {
-    final l = context.l10n;
-    final query = await _ask(
-      title: l.reuseMovieDetails,
-      label: l.titleToSearch,
-      help: l.reuseMovieSearchHelp,
-    );
-    if (!mounted || query == null) return;
-    if (query.length < 2 || query.length > 120) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.reuseMovieQueryLength)));
-      return;
-    }
-    final options = await runAdmin(
+  Future<void> _reuseDetails(AdminEdition edition) async {
+    final chosen = await chooseTitleToReuse(
       context,
-      (api) => api.movieMetadataOptions(edition.id, query),
+      kind: edition.kind,
+      exclude: edition.id,
+      initialQuery: edition.displayTitle,
     );
-    if (!mounted || options == null) return;
-    final donor = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l.reuseMovieDetails),
-        scrollable: true,
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                options.isEmpty ? l.reuseMovieNoResults : l.reuseMovieConfirm,
-              ),
-              for (final option in options)
-                ListTile(
-                  leading: SizedBox(
-                    width: 36,
-                    child: MoviePoster(url: option.poster),
-                  ),
-                  title: Text(option.title),
-                  subtitle: option.vj == null ? null : Text(option.vj!),
-                  onTap: () => Navigator.pop(dialog, option.id),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(l.cancel),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || donor == null) return;
-    await _change((api) => api.reuseMovieMetadata(edition.id, donor));
+    if (!mounted || chosen == null) return;
+    await _change((api) => api.reuseTitleDetails(edition.id, chosen.choice));
     if (mounted) setState(() => _posters = null);
   }
 
@@ -1376,6 +1330,13 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
     final oldTrailer = e.trailerKey == null
         ? ''
         : 'https://youtu.be/${e.trailerKey}';
+    final ageChanged = _ageRating != e.ageRating;
+    var separate = false;
+    if (ageChanged && e.sharedWith > 0) {
+      final choice = await _askShared(e.sharedWith);
+      if (choice == null || !mounted) return;
+      separate = choice;
+    }
     setState(() => _saving = true);
     final saved = await runAdmin(
       context,
@@ -1387,13 +1348,42 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
         overview: overview != (e.overview ?? '') ? overview : null,
         trailer: trailer != oldTrailer ? trailer : null,
         // Empty clears it.
-        ageRating: _ageRating != e.ageRating ? (_ageRating ?? '') : null,
+        ageRating: ageChanged ? (_ageRating ?? '') : null,
+        separateDetails: separate,
       ),
       done: l.detailsSaved,
     );
     if (!mounted) return;
     setState(() => _saving = false);
     if (saved != null) widget.onSaved(saved);
+  }
+
+  /// Other titles share these details: change the age rating for all of
+  /// them (false), or give this title its own copy first (true). Null when
+  /// cancelled.
+  Future<bool?> _askShared(int count) {
+    final l = context.l10n;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l.sharedDetailsTitle),
+        content: Text(l.sharedDetailsMessage(count)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(l.sharedOwnCopy),
+          ),
+          VeloraButton(
+            label: l.sharedChangeAll,
+            onPressed: () => Navigator.pop(dialog, false),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _uploadBackdrop() async {
@@ -1493,6 +1483,7 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
                 enabled: !_saving,
                 onChanged: (code) => setState(() => _ageRating = code),
               ),
+              if (e.sharedWith > 0) Text(l.sharedDetailsNote(e.sharedWith)),
               VeloraTextField(
                 label: l.descriptionForViewers,
                 helperText: e.sourceOverview == null

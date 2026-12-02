@@ -556,6 +556,9 @@ class EditionState:
     published_at: datetime | None = None
     # The source's age rating, set by an admin: one of AGE_RATINGS, or None.
     age_rating: str | None = None
+    # How many other titles share its source, so its details: changing the
+    # source's age rating changes theirs too.
+    shared_with: int = 0
     items: list[ItemState] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     matches: list[SearchResult] = field(default_factory=list)
@@ -575,7 +578,10 @@ _EDITION = """
            extract(year from s.release_date)::int, s.overview, s.poster_path,
            s.details_from, e.poster_path, e.vj_id, v.name, e.created_at,
            e.overview, e.backdrop_path, e.trailer_key, s.backdrop_path,
-           s.trailer_key, e.published_at, s.age_rating
+           s.trailer_key, e.published_at, s.age_rating,
+           (select count(*) from public.editions o
+            where o.source_id = e.source_id and o.id <> e.id
+              and o.deleted_at is null)::int
     from public.editions e
     left join public.sources s on s.id = e.source_id
     left join public.vjs v on v.id = e.vj_id
@@ -963,6 +969,8 @@ def update_details(
     if "age_rating" in changes:
         # Checked before anything changes, so a bad one changes nothing.
         clean_age_rating(changes["age_rating"])
+    if changes.get("separate_details"):
+        separate_details(conn, edition_id)
     fields: dict = {}
     if "display_title" in changes:
         fields["display_title"] = editions.clean_title(changes["display_title"] or "")
@@ -1444,31 +1452,191 @@ def movie_metadata_candidates(
     ).fetchall()
 
 
-def reuse_movie_metadata(
-    conn: psycopg.Connection, edition_id: uuid.UUID, donor_id: uuid.UUID
+@dataclass
+class PublishedTitle:
+    """A published title whose details and artwork can be reused."""
+
+    id: uuid.UUID
+    kind: str
+    display_title: str
+    poster_path: str | None
+    vj_name: str | None
+    published_at: datetime
+    # A series' first published episode, as (season, episode).
+    first_season: int | None
+    first_episode: int | None
+    overview: bool
+    trailer: bool
+    backdrop: bool
+    categories: list[str] = field(default_factory=list)
+
+
+def _reusable(alias: str) -> str:
+    """Only a published, real, undeleted title with details can be reused."""
+    return (
+        f"{alias}.status = 'published' and not {alias}.test "
+        f"and {alias}.deleted_at is null and {alias}.source_id is not null"
+    )
+
+
+def published_titles(
+    conn: psycopg.Connection,
+    query: str,
+    *,
+    kind: str | None = None,
+    exclude: uuid.UUID | None = None,
+    limit: int = 20,
+) -> list[PublishedTitle]:
+    """Published titles to reuse the details of, found by their title or
+    their source's. At most `limit`, by title."""
+    if kind is not None and kind not in editions.KINDS:
+        raise AdminError("The kind is movie or series")
+    rows = conn.execute(
+        f"""
+        select e.id, e.kind, e.display_title, e.poster_path, v.name, e.published_at,
+               f.season, f.episode,
+               e.overview is not null, e.trailer_key is not null,
+               e.backdrop_path is not null
+        from public.editions e
+        join public.sources s on s.id = e.source_id
+        left join public.vjs v on v.id = e.vj_id
+        left join lateral (
+          select i.season, i.episode from public.items i
+          where i.edition_id = e.id and e.kind = 'series'
+            and i.approved_at is not null and i.deleted_at is null
+          order by i.season, i.episode limit 1
+        ) f on true
+        where {_reusable("e")}
+          and (%(kind)s::text is null or e.kind = %(kind)s)
+          and (%(exclude)s::uuid is null or e.id <> %(exclude)s)
+          and (strpos(lower(e.display_title), lower(%(q)s)) > 0
+               or strpos(lower(s.title), lower(%(q)s)) > 0)
+        order by lower(e.display_title), e.published_at, e.id
+        limit %(limit)s
+        """,
+        {"kind": kind, "exclude": exclude, "q": query, "limit": limit},
+    ).fetchall()
+    return [
+        PublishedTitle(*row, categories=edition_categories(conn, row[0]))
+        for row in rows
+    ]
+
+
+def reuse_title_details(
+    conn: psycopg.Connection,
+    edition_id: uuid.UUID,
+    donor_id: uuid.UUID,
+    *,
+    copy_overview: bool = False,
+    copy_trailer: bool = False,
+    copy_categories: bool = False,
+    replace: bool = False,
 ) -> None:
-    changed = conn.execute(
-        """
+    """Gives the edition a published title's details and artwork, so they
+    aren't typed or uploaded again.
+
+    Always: the donor's source (the same row, not a copy) and its poster and
+    backdrop. Only when asked: its own description, trailer and categories.
+    What the edition already has is kept unless `replace`; nothing the donor
+    lacks is cleared. A movie with no VJ yet takes the donor's, as a film's
+    next part usually has the same one. A series keeps its own VJ."""
+    target = conn.execute(
+        "select kind from public.editions "
+        "where id = %s and deleted_at is null for update",
+        (edition_id,),
+    ).fetchone()
+    if target is None:
+        raise NotFound("No such edition")
+    if donor_id == edition_id:
+        raise AdminError("A title can't reuse its own details")
+    donor = conn.execute(
+        f"""
+        select e.kind, s.details_from from public.editions e
+        join public.sources s on s.id = e.source_id
+        where e.id = %s and {_reusable("e")}
+        """,
+        (donor_id,),
+    ).fetchone()
+    if donor is None:
+        raise NotFound("No published title to reuse")
+    if donor[0] != target[0]:
+        raise AdminError(
+            "A movie's details can't be used for a series, nor a series' for a movie"
+        )
+
+    def take(column: str, wanted: bool = True) -> str:
+        if not wanted:
+            return f"{column} = target.{column}"
+        if replace:
+            return f"{column} = coalesce(donor.{column}, target.{column})"
+        return f"{column} = coalesce(target.{column}, donor.{column})"
+
+    conn.execute(
+        f"""
         update public.editions target
         set source_id = donor.source_id,
-            poster_path = coalesce(target.poster_path, donor.poster_path),
-            vj_id = coalesce(target.vj_id, donor.vj_id),
-            tmdb_lookup = case
-                when s.details_from = 'manual' then 'manual' else 'chosen'
-            end,
-            tmdb_lookup_at = now(),
-            updated_at = now()
+            {take("poster_path")},
+            {take("backdrop_path")},
+            {take("overview", copy_overview)},
+            {take("trailer_key", copy_trailer)},
+            vj_id = case when target.kind = 'movie'
+                         then coalesce(target.vj_id, donor.vj_id)
+                         else target.vj_id end,
+            tmdb_lookup = %s, tmdb_lookup_at = now(), updated_at = now()
         from public.editions donor
-        join public.sources s on s.id = donor.source_id
-        where donor.id = %s and donor.kind = 'movie' and donor.status = 'published'
-          and not donor.test and target.id = %s and target.kind = 'movie'
-          and target.id <> donor.id
+        where donor.id = %s and target.id = %s
         """,
-        (donor_id, edition_id),
-    ).rowcount
-    if not changed:
-        raise NotFound("No published movie to reuse for this edition")
+        ("manual" if donor[1] == "manual" else "chosen", donor_id, edition_id),
+    )
     conn.execute("delete from public.tmdb_matches where edition_id = %s", (edition_id,))
+    if copy_categories:
+        theirs = edition_categories(conn, donor_id)
+        if theirs and (replace or not edition_categories(conn, edition_id)):
+            set_categories(conn, edition_id, theirs)
+
+
+def separate_details(conn: psycopg.Connection, edition_id: uuid.UUID) -> None:
+    """Gives the edition its own copy of the details it shares, so changing
+    them changes no other title. The copy is typed-in details: it no longer
+    follows TMDB, nor shows TMDB's rating. Nothing to do when unshared."""
+    row = conn.execute(
+        """
+        select e.source_id, exists (
+          select from public.editions o where o.source_id = e.source_id
+            and o.id <> e.id and o.deleted_at is null)
+        from public.editions e where e.id = %s and e.deleted_at is null
+        for update of e
+        """,
+        (edition_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFound("No such edition")
+    source_id, shared = row
+    if source_id is None:
+        raise AdminError("This title has no details yet")
+    if not shared:
+        return
+    (copy_id,) = conn.execute(
+        """
+        insert into public.sources (kind, title, original_title, overview,
+          release_date, runtime_minutes, genres, poster_path, backdrop_path,
+          trailer_key, age_rating, details_from)
+        select kind, title, original_title, overview, release_date,
+               runtime_minutes, genres, poster_path, backdrop_path, trailer_key,
+               age_rating, 'manual'
+        from public.sources where id = %s
+        returning id
+        """,
+        (source_id,),
+    ).fetchone()
+    conn.execute(
+        """
+        update public.editions set source_id = %s, tmdb_lookup = 'manual',
+          tmdb_lookup_at = now(), updated_at = now()
+        where id = %s
+        """,
+        (copy_id, edition_id),
+    )
 
 
 def set_poster(conn: psycopg.Connection, edition_id: uuid.UUID, path: str) -> None:

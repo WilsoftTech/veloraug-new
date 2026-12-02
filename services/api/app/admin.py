@@ -232,6 +232,9 @@ class Edition(BaseModel):
     # The source's age rating, set by an admin, shared by every VJ's edition
     # of the title: "all", "7", "13", "16" or "18". Never TMDB's.
     age_rating: str | None = None
+    # How many other titles share its details: changing the age rating
+    # changes theirs too, unless it is given its own copy first.
+    shared_with: int = 0
 
 
 class EditionList(BaseModel):
@@ -264,6 +267,9 @@ class EditionChange(BaseModel):
     backdrop_path: str | None = Field(default=None, max_length=300)
     # The source's: "all", "7", "13", "16" or "18". Empty clears it.
     age_rating: str | None = Field(default=None, max_length=3)
+    # First give this title its own copy of details it shares with others,
+    # so the change above is its alone.
+    separate_details: bool = False
 
 
 class Search(BaseModel):
@@ -289,10 +295,41 @@ class ManualDetails(BaseModel):
     backdrop_path: str | None = Field(default=None, max_length=300)
 
 
+class ReuseChoice(BaseModel):
+    """A published title to share the details, poster and backdrop of, and
+    which of its own extras to copy as well."""
+
+    edition_id: UUID
+    copy_overview: bool = False
+    copy_trailer: bool = False
+    copy_categories: bool = False
+    # Over what this title already has. Off: only what it lacks is filled.
+    replace: bool = False
+
+
 class SourceChoice(BaseModel):
     tmdb_id: int | None = Field(default=None, gt=0)
     manual: ManualDetails | None = None
+    # The first way, kept for older admin apps: the same as `reuse` with
+    # nothing extra ticked.
     reuse_edition_id: UUID | None = None
+    reuse: ReuseChoice | None = None
+
+
+class PublishedTitleOut(BaseModel):
+    id: UUID
+    kind: str
+    title: str
+    poster_url: str | None
+    vj_name: str | None
+    published_at: datetime
+    # A series' first published episode: [season, episode].
+    first_episode: tuple[int, int] | None
+    # What its own extras are, for the copy choices.
+    has_overview: bool
+    has_trailer: bool
+    has_backdrop: bool
+    categories: list[str]
 
 
 class MovieMetadataChoice(BaseModel):
@@ -512,6 +549,7 @@ def _edition(state: work.EditionState, images: ImageUrls) -> Edition:
         source_trailer_key=state.source_trailer,
         published_at=state.published_at,
         age_rating=state.age_rating,
+        shared_with=state.shared_with,
         matches=[
             Match(
                 tmdb_id=m.tmdb_id,
@@ -766,6 +804,42 @@ def movie_metadata_options(
         ]
 
 
+@router.get("/published-titles")
+def published_titles(
+    q: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)
+    ],
+    user: AdminUser,
+    db: EditorDatabase,
+    images: Images,
+    kind: Literal["movie", "series"] | None = None,
+    exclude: UUID | None = None,
+) -> list[PublishedTitleOut]:
+    """Published titles whose details and artwork can be reused, by title."""
+    with editing(db, user) as conn:
+        found = work.published_titles(conn, q, kind=kind, exclude=exclude)
+    return [
+        PublishedTitleOut(
+            id=t.id,
+            kind=t.kind,
+            title=t.display_title,
+            poster_url=images.poster(t.poster_path),
+            vj_name=t.vj_name,
+            published_at=t.published_at,
+            first_episode=(
+                (t.first_season, t.first_episode)
+                if t.first_season is not None and t.first_episode is not None
+                else None
+            ),
+            has_overview=t.overview,
+            has_trailer=t.trailer,
+            has_backdrop=t.backdrop,
+            categories=t.categories,
+        )
+        for t in found
+    ]
+
+
 @router.put("/editions/{edition_id}/source")
 def choose_source(
     edition_id: UUID,
@@ -775,20 +849,32 @@ def choose_source(
     db: EditorDatabase,
     images: Images,
 ) -> Edition:
-    """Choose TMDB details, type them in, or reuse a published movie's details."""
+    """Choose TMDB details, type them in, or reuse a published title's."""
+    if body.reuse_edition_id is not None and body.reuse is None:
+        body.reuse = ReuseChoice(edition_id=body.reuse_edition_id)
+        body.reuse_edition_id = None
     if (
         sum(
             value is not None
-            for value in (body.tmdb_id, body.manual, body.reuse_edition_id)
+            for value in (body.tmdb_id, body.manual, body.reuse_edition_id, body.reuse)
         )
         != 1
     ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Choose one source for the title details"
         )
-    if body.reuse_edition_id is not None:
+    if body.reuse is not None:
+        choice = body.reuse
         with editing(db, user) as conn:
-            work.reuse_movie_metadata(conn, edition_id, body.reuse_edition_id)
+            work.reuse_title_details(
+                conn,
+                edition_id,
+                choice.edition_id,
+                copy_overview=choice.copy_overview,
+                copy_trailer=choice.copy_trailer,
+                copy_categories=choice.copy_categories,
+                replace=choice.replace,
+            )
     elif body.manual is not None:
         with editing(db, user) as conn:
             work.use_manual_details(conn, edition_id, **body.manual.model_dump())

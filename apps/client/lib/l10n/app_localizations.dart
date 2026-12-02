@@ -4324,35 +4324,11 @@ abstract class AppLocalizations {
   /// **'Add movies or episodes to watch later.'**
   String get watchListEmptyHelp;
 
-  /// No description provided for @reuseMovieDetails.
-  ///
-  /// In en, this message translates to:
-  /// **'Use details from another movie'**
-  String get reuseMovieDetails;
-
-  /// No description provided for @reuseMovieSearchHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Search published movies by title. Try the title without its part number.'**
-  String get reuseMovieSearchHelp;
-
   /// No description provided for @reuseMovieQueryLength.
   ///
   /// In en, this message translates to:
   /// **'Enter 2 to 120 characters to search.'**
   String get reuseMovieQueryLength;
-
-  /// No description provided for @reuseMovieNoResults.
-  ///
-  /// In en, this message translates to:
-  /// **'No published movies match that title.'**
-  String get reuseMovieNoResults;
-
-  /// No description provided for @reuseMovieConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a movie to share its details. Its poster and VJ credit fill any empty fields. Your title and video stay as they are.'**
-  String get reuseMovieConfirm;
 
   /// TMDB's rating out of 10, beside a star, such as 7.4.
   ///
@@ -7047,6 +7023,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Details missing from TMDB'**
   String get detailsMissingFromTmdb;
+
+  /// No description provided for @reuseTitleDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Use details from a published title'**
+  String get reuseTitleDetails;
+
+  /// No description provided for @reuseSearchHelpMovie.
+  ///
+  /// In en, this message translates to:
+  /// **'Search published movies by title. Try it without its part number.'**
+  String get reuseSearchHelpMovie;
+
+  /// No description provided for @reuseSearchHelpSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Search published series by title. Try it without its season number.'**
+  String get reuseSearchHelpSeries;
+
+  /// No description provided for @reuseNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No published titles match that.'**
+  String get reuseNoResults;
+
+  /// When a series' first episode was published, in the list of titles to reuse.
+  ///
+  /// In en, this message translates to:
+  /// **'S{season} E{episode} published {date}'**
+  String reuseFirstEpisode(int season, int episode, String date);
+
+  /// No description provided for @reuseShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Its details, poster and backdrop are shared, not uploaded again. Also copy its own:'**
+  String get reuseShared;
+
+  /// No description provided for @reuseCopyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get reuseCopyDescription;
+
+  /// No description provided for @reuseItHasNone.
+  ///
+  /// In en, this message translates to:
+  /// **'It has none'**
+  String get reuseItHasNone;
+
+  /// No description provided for @reuseReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace what this title already has'**
+  String get reuseReplace;
+
+  /// No description provided for @reuseReplaceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Off: only what this title is missing is filled in.'**
+  String get reuseReplaceHelp;
+
+  /// No description provided for @reuseUse.
+  ///
+  /// In en, this message translates to:
+  /// **'Use these details'**
+  String get reuseUse;
+
+  /// No description provided for @detailsSamePublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as a published title'**
+  String get detailsSamePublished;
+
+  /// No description provided for @detailsSamePublishedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a published title\'s details, poster and backdrop. Nothing is typed or uploaded again.'**
+  String get detailsSamePublishedHelp;
+
+  /// No description provided for @choosePublishedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a published title'**
+  String get choosePublishedTitle;
+
+  /// No description provided for @changePublishedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another'**
+  String get changePublishedTitle;
+
+  /// No description provided for @reuseChooseFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the published title to share details with, or pick another way.'**
+  String get reuseChooseFirst;
+
+  /// No description provided for @sharedDetailsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 other title shares these details.} other{{count} other titles share these details.}}'**
+  String sharedDetailsNote(int count);
+
+  /// No description provided for @sharedDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'These details are shared'**
+  String get sharedDetailsTitle;
+
+  /// No description provided for @sharedDetailsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 other title uses these details.} other{{count} other titles use these details.}} Change the age rating for all of them, or give this title its own copy first? Its own copy no longer follows TMDB, nor shows TMDB\'s rating.'**
+  String sharedDetailsMessage(int count);
+
+  /// No description provided for @sharedChangeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Change for all'**
+  String get sharedChangeAll;
+
+  /// No description provided for @sharedOwnCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Own copy for this title'**
+  String get sharedOwnCopy;
 }
 
 class _AppLocalizationsDelegate

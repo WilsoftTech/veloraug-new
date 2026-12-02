@@ -121,10 +121,18 @@ class Edition:
         return [f"movies/{o['item_id']}/{o['id']}/" for o in self.originals]
 
     def images(self) -> list[str]:
-        """The poster and VJ photo, when they are ours in R2. A TMDB poster's
-        path starts with / and isn't copied."""
-        paths = [self.edition.get("poster_path"), self.vj.get("photo_path")]
-        return [p for p in paths if p and p.startswith(("posters/", "vjs/"))]
+        """The poster, the edition's own backdrop and the VJ photo, when they
+        are ours in R2. A TMDB image's path starts with / and isn't copied.
+        A poster or backdrop reused from another title (Phase 2) keeps that
+        title's path, and is copied from there."""
+        paths = [
+            self.edition.get("poster_path"),
+            self.edition.get("backdrop_path"),
+            self.vj.get("photo_path"),
+        ]
+        return list(
+            dict.fromkeys(p for p in paths if p and p.startswith(("posters/", "vjs/")))
+        )
 
 
 @dataclass
