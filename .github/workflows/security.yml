@@ -137,10 +137,10 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           # Fails on any HIGH or CRITICAL with a fixed version to upgrade to.
-          # Those Debian hasn't fixed yet can't be removed by rebuilding; the
-          # images take Debian's updates as they're built (apt-get upgrade in
-          # each Dockerfile), so each fix lands at the next build once
-          # released. See "Container package audit" in infra/README.md.
+          # Those with no fix yet can't be removed by rebuilding; the images,
+          # on Wolfi, take its updates as they're built (apk upgrade in each
+          # Dockerfile), so each fix lands at the next build once released.
+          # See "Container package audit" in infra/README.md.
           ignore-unfixed: true
           exit-code: "1"
           format: table
