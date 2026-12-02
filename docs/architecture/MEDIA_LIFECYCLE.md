@@ -64,6 +64,8 @@ Backoff is `retry_base_seconds × 2^(n−1)`, capped at `retry_max_seconds`, wit
 3. One due `removing` original, else one due `publishing` original. These free disk. After `cleanup_per_cycle` of them in a row, one conversion goes through.
 4. `claim()` the oldest due `received` original whose `size × output_ratio` fits in `free − conversion_reserve_bytes`. A larger one waits, and a smaller one may go first.
 
+A worker does one thing at a time, so on its own a deletion waits behind a whole film's conversion, an hour or more. Production therefore also runs `media-cleanup`, the same image with `CONVERTS=false`. It does steps 1–3 with no `cleanup_per_cycle` limit, and never step 4. Both workers take work under a lease, so they never handle the same original. An original keeps its lease while publishing, so the worker that converted a film publishes it. The converting worker still cleans up between films, so deletions still happen if `media-cleanup` is down. Only the converting worker reports the capacity gauges.
+
 ## History
 
 `media_original_events` gets a row for every state change, from a trigger, whoever made the change: hooks, worker or admin. It has no foreign key, so history survives purged rows. The media role can read it but can't write it.
@@ -83,6 +85,7 @@ All are `VELORAUG_MEDIA_*` environment variables in `media.env`, read by `Worker
 | `OUTPUT_RATIO` | 3.5 | Measured 2.0–3.1× (audit §4.3) |
 | `CONVERSION_RESERVE_BYTES` | 2 GiB | **Suggested in production: 21474836480 (20 GiB)** |
 | `CLEANUP_PER_CYCLE` | 5 | |
+| `CONVERTS` | true | `false` for the clean-up worker, set in `compose.prod.yaml` |
 | `ROOT_MARKER` | unset (off) | For example `.veloraug-media-volume`. The file must exist in `/srv/uploads` and `/srv/output` |
 | `VOLUME_ID` | unset | When set, the marker's text must equal it, for example the volume UUID |
 

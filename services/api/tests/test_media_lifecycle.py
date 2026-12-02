@@ -395,6 +395,80 @@ def test_work_that_frees_disk_goes_first_but_cannot_stall_the_queue(
     assert done[2] == removals[2]
 
 
+class PublishingPublisher(RecordingPublisher):
+    """Also marks what it publishes ready, as the real one does."""
+
+    def publish(self, original_id, on_progress=None):
+        super().publish(original_id, on_progress)
+        set_state(self.owner_url, original_id, "ready")
+
+
+@needs_database
+def test_a_clean_up_worker_removes_and_publishes_but_never_converts(
+    owner_url, media_database, folders, quiet_queue, quiet_cleanup
+):
+    uploads, output = folders
+    waiting = new_original(owner_url, uploads)
+    removals = [new_original(owner_url, uploads, state="removing") for _ in range(3)]
+    converted = new_original(owner_url, uploads, state="publishing")
+    publisher = PublishingPublisher(owner_url)
+    tools = FakeTools()
+    worker = Worker(
+        media_database,
+        uploads,
+        output,
+        run=tools,
+        publisher=publisher,
+        # Below the removals waiting: a converting worker would let one
+        # conversion through here. A clean-up worker has no such limit.
+        policy=Policy(worker_id="cleanup", cleanup_per_cycle=1, converts=False),
+    )
+    for _ in range(4):
+        assert worker.run_once() is True
+    assert worker.run_once() is False  # nothing left it may do
+
+    assert [i for kind, i in publisher.calls if kind == "remove"] == removals
+    assert ("publish", converted) in publisher.calls
+    assert row(owner_url, waiting)[0] == "received"
+    assert tools.ffmpeg_runs == 0
+
+
+@needs_database
+def test_a_deletion_does_not_wait_for_a_conversion_in_progress(
+    owner_url, media_database, folders, quiet_queue, quiet_cleanup
+):
+    uploads, output = folders
+    film = new_original(owner_url, uploads)
+    converting = Worker(
+        media_database, uploads, output, run=FakeTools(), policy=Policy(worker_id="a")
+    )
+    assert converting.claim() == film  # mid-conversion, under its lease
+    deleted = new_original(owner_url, uploads, state="removing")
+    publisher = RecordingPublisher(owner_url)
+    cleanup = Worker(
+        media_database,
+        uploads,
+        output,
+        publisher=publisher,
+        policy=Policy(worker_id="b", converts=False),
+    )
+
+    assert cleanup.run_once() is True
+    assert publisher.calls == [("remove", deleted)]
+    # The film it can't touch: still the other worker's, still checking.
+    assert lifecycle(owner_url, film)[0::4] == ("checking", "a")
+    assert cleanup.run_once() is False
+
+
+def test_the_clean_up_worker_is_chosen_by_a_setting(monkeypatch):
+    monkeypatch.setenv(
+        "VELORAUG_MEDIA_DATABASE_URL", "postgresql://veloraug_media:pw@db/x"
+    )
+    assert WorkerSettings().policy().converts is True
+    monkeypatch.setenv("VELORAUG_MEDIA_CONVERTS", "false")
+    assert WorkerSettings().policy().converts is False
+
+
 @needs_database
 def test_a_live_lease_is_never_taken_or_recovered(
     owner_url, media_database, folders, quiet_queue
