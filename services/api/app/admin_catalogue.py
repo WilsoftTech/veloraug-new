@@ -554,6 +554,8 @@ class EditionState:
     source_backdrop: str | None = None
     source_trailer: str | None = None
     published_at: datetime | None = None
+    # The source's age rating, set by an admin: one of AGE_RATINGS, or None.
+    age_rating: str | None = None
     items: list[ItemState] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     matches: list[SearchResult] = field(default_factory=list)
@@ -573,7 +575,7 @@ _EDITION = """
            extract(year from s.release_date)::int, s.overview, s.poster_path,
            s.details_from, e.poster_path, e.vj_id, v.name, e.created_at,
            e.overview, e.backdrop_path, e.trailer_key, s.backdrop_path,
-           s.trailer_key, e.published_at
+           s.trailer_key, e.published_at, s.age_rating
     from public.editions e
     left join public.sources s on s.id = e.source_id
     left join public.vjs v on v.id = e.vj_id
@@ -908,12 +910,59 @@ def trailer_key(text: str) -> str | None:
     raise AdminError("Give a YouTube address, such as https://youtu.be/abc123XYZ")
 
 
+# Who a title is suitable for: all ages, or this age and over (0027).
+AGE_RATINGS = ("all", "7", "13", "16", "18")
+
+
+def clean_age_rating(value: str | None) -> str | None:
+    """A checked age rating. None or empty text clears it."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    if value not in AGE_RATINGS:
+        raise AdminError("The age rating is all, 7, 13, 16 or 18")
+    return value
+
+
+def set_age_rating(
+    conn: psycopg.Connection, edition_id: uuid.UUID, value: str | None
+) -> None:
+    """Sets the age rating of the edition's source. Every VJ's edition of
+    the same title shares it, as it shares the rest of the source."""
+    rating = clean_age_rating(value)
+    row = conn.execute(
+        "select source_id from public.editions where id = %s and deleted_at is null",
+        (edition_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFound("No such edition")
+    if row[0] is None:
+        raise AdminError(
+            "Choose or type the title's details first: the age rating is kept with them"
+        )
+    conn.execute(
+        "update public.sources set age_rating = %s where id = %s", (rating, row[0])
+    )
+
+
+def check_backdrop(edition_id: uuid.UUID, path: str) -> None:
+    """Refuses a backdrop that wasn't uploaded for this edition."""
+    if path and not re.fullmatch(
+        rf"posters/{edition_id}/[A-Za-z0-9_-]{{16,43}}\.(jpg|png|webp)", path
+    ):
+        raise AdminError("That isn't a backdrop uploaded for this title")
+
+
 def update_details(
     conn: psycopg.Connection, edition_id: uuid.UUID, changes: dict
 ) -> None:
     """Changes what is given of the edition's own details: title, year,
-    language, description, trailer and backdrop. An empty description,
-    trailer or backdrop clears the edition's own, so the source's shows."""
+    language, description, trailer and backdrop, and its source's age
+    rating. An empty description, trailer or backdrop clears the edition's
+    own, so the source's shows. An empty age rating clears it."""
+    if "age_rating" in changes:
+        # Checked before anything changes, so a bad one changes nothing.
+        clean_age_rating(changes["age_rating"])
     fields: dict = {}
     if "display_title" in changes:
         fields["display_title"] = editions.clean_title(changes["display_title"] or "")
@@ -938,21 +987,19 @@ def update_details(
         fields["trailer_key"] = trailer_key(changes["trailer"] or "")
     if "backdrop_path" in changes:
         path = changes["backdrop_path"] or ""
-        if path and not re.fullmatch(
-            rf"posters/{edition_id}/[A-Za-z0-9_-]{{16,43}}\.(jpg|png|webp)", path
-        ):
-            raise AdminError("That isn't a backdrop uploaded for this title")
+        check_backdrop(edition_id, path)
         fields["backdrop_path"] = path or None
-    if not fields:
-        return
-    columns = ", ".join(f"{column} = %({column})s" for column in fields)
-    changed = conn.execute(
-        f"update public.editions set {columns}, updated_at = now() "
-        "where id = %(id)s and deleted_at is null",
-        {**fields, "id": edition_id},
-    ).rowcount
-    if not changed:
-        raise NotFound("No such edition")
+    if fields:
+        columns = ", ".join(f"{column} = %({column})s" for column in fields)
+        changed = conn.execute(
+            f"update public.editions set {columns}, updated_at = now() "
+            "where id = %(id)s and deleted_at is null",
+            {**fields, "id": edition_id},
+        ).rowcount
+        if not changed:
+            raise NotFound("No such edition")
+    if "age_rating" in changes:
+        set_age_rating(conn, edition_id, changes["age_rating"])
 
 
 def withdraw(conn: psycopg.Connection, edition_id: uuid.UUID) -> None:
@@ -1286,8 +1333,14 @@ def use_manual_details(
     year: int | None,
     genres: list[str],
     runtime_minutes: int | None,
+    age_rating: str | None = None,
+    trailer: str | None = None,
+    backdrop_path: str | None = None,
 ) -> None:
-    """Typed-in details, when TMDB has nothing. The poster is uploaded."""
+    """Typed-in details, when TMDB has nothing. The poster is uploaded, as
+    is the backdrop, given here once it is. The trailer and backdrop are the
+    edition's own, as the Library sets them; the age rating is the
+    source's."""
     title = " ".join(title.split())
     if not 1 <= len(title) <= 500:
         raise AdminError("Give the source title, up to 500 characters")
@@ -1296,12 +1349,22 @@ def use_manual_details(
     if runtime_minutes is not None and not 1 <= runtime_minutes <= 1000:
         raise AdminError("The running time is 1 to 1,000 minutes")
     genres = [" ".join(g.split())[:50] for g in genres if g.strip()][:10]
+    rating = clean_age_rating(age_rating)
+    # Checked before anything is saved, so a bad one saves nothing; then set
+    # as the Library sets them.
+    extras: dict = {}
+    if trailer and trailer.strip():
+        trailer_key(trailer)
+        extras["trailer"] = trailer
+    if backdrop_path:
+        check_backdrop(edition_id, backdrop_path)
+        extras["backdrop_path"] = backdrop_path
     kind = _kind(conn, edition_id)
     (source_id,) = conn.execute(
         """
         insert into public.sources (kind, title, overview, release_date,
-          runtime_minutes, genres, details_from)
-        values (%s, %s, %s, %s, %s, %s, 'manual') returning id
+          runtime_minutes, genres, age_rating, details_from)
+        values (%s, %s, %s, %s, %s, %s, %s, 'manual') returning id
         """,
         (
             kind,
@@ -1310,9 +1373,12 @@ def use_manual_details(
             f"{year}-01-01" if year else None,
             runtime_minutes,
             genres,
+            rating,
         ),
     ).fetchone()
     _set_source(conn, edition_id, source_id, "manual", None)
+    if extras:
+        update_details(conn, edition_id, extras)
 
 
 def _kind(conn: psycopg.Connection, edition_id: uuid.UUID) -> str:

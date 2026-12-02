@@ -10,6 +10,7 @@ import 'package:veloraug/l10n/app_localizations_en.dart';
 import 'package:veloraug/screens/edition_screen.dart';
 import 'package:veloraug/screens/player_screen.dart';
 import 'package:veloraug/screens/search_screen.dart';
+import 'package:veloraug/widgets/age_rating_badge.dart';
 import 'package:veloraug/widgets/movie_card.dart';
 import 'package:veloraug/widgets/rating_badge.dart';
 import 'package:veloraug/widgets/velora_button.dart';
@@ -381,6 +382,44 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets('shows the age rating an admin set, apart from the rating', (
+      tester,
+    ) async {
+      final api = catalogue()
+        ..details['m1'] = movieDetail(
+          'm1',
+          rating: 7.4,
+          votes: 1234,
+          ageRating: '16',
+        );
+      await pumpApp(tester, api);
+      await openEdition(tester, 'Fast X');
+
+      expect(find.byType(AgeRatingBadge), findsOneWidget);
+      expect(find.text('16+'), findsOneWidget);
+      expect(find.bySemanticsLabel('For ages 16 and over'), findsOneWidget);
+      // Never inside TMDB's rating, and without its star.
+      expect(
+        find.descendant(
+          of: find.byType(AgeRatingBadge),
+          matching: find.byIcon(Icons.star_rounded),
+        ),
+        findsNothing,
+      );
+    });
+
+    for (final (value, why) in [(null, 'none set'), ('PG-13', 'unknown')]) {
+      testWidgets('an age rating that is $why shows nothing', (tester) async {
+        final api = catalogue()
+          ..details['m1'] = movieDetail('m1', ageRating: value);
+        await pumpApp(tester, api);
+        await openEdition(tester, 'Fast X');
+
+        expect(find.byType(AgeRatingBadge), findsNothing);
+        expect(find.text('PG-13'), findsNothing);
+      });
+    }
 
     testWidgets('without a rating, it shows no rating at all', (tester) async {
       await pumpApp(tester, catalogue());
@@ -817,7 +856,9 @@ void main() {
     });
   });
 
-  testWidgets('Settings shows About links without TMDB credits', (tester) async {
+  testWidgets('Settings shows About links without TMDB credits', (
+    tester,
+  ) async {
     await pumpApp(tester, catalogue());
     await goTo(tester, 'Account');
     await tester.tap(find.text('Settings'));

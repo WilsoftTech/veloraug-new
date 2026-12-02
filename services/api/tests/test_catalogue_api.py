@@ -300,6 +300,7 @@ def test_the_detail_has_every_field(api, owner):
         "trailer_url": None,
         "vj_id": None,
         "vj_photo_url": None,
+        "age_rating": None,
         # A film from before Milestone 9: its item has the edition's ID.
         "item_id": str(movie_id),
         "playable": False,

@@ -229,6 +229,9 @@ class Edition(BaseModel):
     source_backdrop_url: str | None = None
     source_trailer_key: str | None = None
     published_at: datetime | None = None
+    # The source's age rating, set by an admin, shared by every VJ's edition
+    # of the title: "all", "7", "13", "16" or "18". Never TMDB's.
+    age_rating: str | None = None
 
 
 class EditionList(BaseModel):
@@ -259,6 +262,8 @@ class EditionChange(BaseModel):
     trailer: str | None = Field(default=None, max_length=300)
     # An image uploaded for this edition, under posters/.
     backdrop_path: str | None = Field(default=None, max_length=300)
+    # The source's: "all", "7", "13", "16" or "18". Empty clears it.
+    age_rating: str | None = Field(default=None, max_length=3)
 
 
 class Search(BaseModel):
@@ -276,6 +281,12 @@ class ManualDetails(BaseModel):
         default_factory=list, max_length=10
     )
     runtime_minutes: int | None = Field(default=None, ge=1, le=1000)
+    # "all", "7", "13", "16" or "18".
+    age_rating: str | None = Field(default=None, max_length=3)
+    # A YouTube address or key, and a backdrop uploaded for this edition:
+    # both the edition's own, as the Library sets them.
+    trailer: str | None = Field(default=None, max_length=300)
+    backdrop_path: str | None = Field(default=None, max_length=300)
 
 
 class SourceChoice(BaseModel):
@@ -500,6 +511,7 @@ def _edition(state: work.EditionState, images: ImageUrls) -> Edition:
         source_backdrop_url=images.backdrop(state.source_backdrop),
         source_trailer_key=state.source_trailer,
         published_at=state.published_at,
+        age_rating=state.age_rating,
         matches=[
             Match(
                 tmdb_id=m.tmdb_id,

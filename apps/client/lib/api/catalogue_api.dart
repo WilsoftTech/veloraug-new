@@ -132,6 +132,7 @@ class EditionDetail {
     this.trailerUrl,
     this.vjPhotoUrl,
     this.voteCount,
+    this.ageRating,
     this.itemId,
     this.playable = false,
     this.seasons = const [],
@@ -153,6 +154,10 @@ class EditionDetail {
   /// How many TMDB votes [rating] is from. Null whenever it is.
   final int? voteCount;
 
+  /// Who the title suits, set by an admin, never TMDB: one of
+  /// [ageRatingCodes], or null when not set.
+  final String? ageRating;
+
   /// A movie's one video. Null for a series.
   final String? itemId;
 
@@ -170,6 +175,14 @@ class EditionDetail {
     for (final season in seasons) ...season.episodes,
   ];
 }
+
+/// The age ratings an admin can set: all ages, or this age and over.
+const List<String> ageRatingCodes = ['all', '7', '13', '16', '18'];
+
+/// A known age rating, or null for anything else, so a strange value from
+/// the API shows nothing rather than something wrong.
+String? parseAgeRating(Object? value) =>
+    value is String && ageRatingCodes.contains(value) ? value : null;
 
 /// The episode to offer after [itemId]: the next one in its season, then
 /// the first of the next season, in the same edition, so the same VJ.
@@ -385,6 +398,7 @@ class CatalogueApi {
       trailerUrl: safeTrailerUrl(json['trailer_url']),
       vjPhotoUrl: safeImageUrl(json['vj_photo_url'], gateway: mediaBaseUrl),
       voteCount: _voteCount(json['vote_count']),
+      ageRating: parseAgeRating(json['age_rating']),
       itemId: _maybe<String>(json['item_id']),
       playable: _need<bool>(json['playable'] ?? false),
       seasons: [for (final season in seasons) _season(season)],

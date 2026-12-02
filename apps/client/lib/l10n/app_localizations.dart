@@ -6975,6 +6975,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Email us'**
   String get supportEmail;
+
+  /// An age rating badge: the title suits everyone.
+  ///
+  /// In en, this message translates to:
+  /// **'All ages'**
+  String get ageRatingAll;
+
+  /// An age rating badge, such as 16+.
+  ///
+  /// In en, this message translates to:
+  /// **'{age}+'**
+  String ageRatingAndOver(String age);
+
+  /// No description provided for @ageRatingAllSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'Suitable for all ages'**
+  String get ageRatingAllSemantics;
+
+  /// Read out for an age rating badge.
+  ///
+  /// In en, this message translates to:
+  /// **'For ages {age} and over'**
+  String ageRatingSemantics(String age);
+
+  /// No description provided for @ageRatingField.
+  ///
+  /// In en, this message translates to:
+  /// **'Age rating (optional)'**
+  String get ageRatingField;
+
+  /// No description provided for @ageRatingNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get ageRatingNotSet;
+
+  /// No description provided for @ageRatingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Who the title suits. Set by you, not TMDB. Every VJ\'s version of this title shares it.'**
+  String get ageRatingHelp;
+
+  /// No description provided for @ageRatingNeedsDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose or type the details first to set an age rating.'**
+  String get ageRatingNeedsDetails;
+
+  /// No description provided for @trailerOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Trailer, a YouTube address (optional)'**
+  String get trailerOptional;
+
+  /// No description provided for @chooseBackdrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a backdrop (optional)'**
+  String get chooseBackdrop;
+
+  /// No description provided for @backdropChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Backdrop chosen. It is uploaded when you save.'**
+  String get backdropChosen;
+
+  /// No description provided for @detailsMissingFromTmdb.
+  ///
+  /// In en, this message translates to:
+  /// **'Details missing from TMDB'**
+  String get detailsMissingFromTmdb;
 }
 
 class _AppLocalizationsDelegate

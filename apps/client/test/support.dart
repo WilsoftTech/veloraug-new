@@ -105,9 +105,11 @@ Map<String, Object?> movieDetail(
   String? trailer = 'https://www.youtube.com/watch?v=abc123',
   double? rating,
   int? votes,
+  Object? ageRating,
 }) => {
   ...card(id, title: title, vj: vj, rating: rating),
   'vote_count': votes,
+  'age_rating': ageRating,
   'source_title': title,
   'overview': 'Dom races again.',
   'runtime_minutes': 141,

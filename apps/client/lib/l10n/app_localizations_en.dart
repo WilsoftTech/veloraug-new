@@ -4419,4 +4419,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportEmail => 'Email us';
+
+  @override
+  String get ageRatingAll => 'All ages';
+
+  @override
+  String ageRatingAndOver(String age) {
+    return '$age+';
+  }
+
+  @override
+  String get ageRatingAllSemantics => 'Suitable for all ages';
+
+  @override
+  String ageRatingSemantics(String age) {
+    return 'For ages $age and over';
+  }
+
+  @override
+  String get ageRatingField => 'Age rating (optional)';
+
+  @override
+  String get ageRatingNotSet => 'Not set';
+
+  @override
+  String get ageRatingHelp =>
+      'Who the title suits. Set by you, not TMDB. Every VJ\'s version of this title shares it.';
+
+  @override
+  String get ageRatingNeedsDetails =>
+      'Choose or type the details first to set an age rating.';
+
+  @override
+  String get trailerOptional => 'Trailer, a YouTube address (optional)';
+
+  @override
+  String get chooseBackdrop => 'Choose a backdrop (optional)';
+
+  @override
+  String get backdropChosen => 'Backdrop chosen. It is uploaded when you save.';
+
+  @override
+  String get detailsMissingFromTmdb => 'Details missing from TMDB';
 }

@@ -9,6 +9,7 @@ import '../downloads/downloads.dart';
 import '../downloads/download_ui.dart';
 import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
+import '../widgets/age_rating_badge.dart';
 import '../widgets/discovery_rails.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/episode_row.dart';
@@ -290,6 +291,7 @@ class _DetailsState extends State<_Details> {
       children: [
         if (edition.rating != null)
           RatingBadge(rating: edition.rating, voteCount: edition.voteCount),
+        if (edition.ageRating != null) AgeRatingBadge(code: edition.ageRating),
         StatusBadge(
           label: edition.kind == EditionKind.series
               ? l.seriesBadge
