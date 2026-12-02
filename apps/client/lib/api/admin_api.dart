@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../auth/oauth_client.dart';
 import '../l10n/app_localizations.dart';
-import 'catalogue_api.dart' show EditionKind;
+import 'catalogue_api.dart' show EditionKind, ageRatingCodes, parseAgeRating;
 import 'safe_urls.dart';
 
 /// An upload key for one item, as listed. The key itself is never listed.
@@ -129,6 +129,7 @@ class AdminEdition {
     this.sourceBackdropUrl,
     this.sourceTrailerKey,
     this.publishedAt,
+    this.ageRating,
   });
 
   final String id;
@@ -178,6 +179,15 @@ class AdminEdition {
 
   /// When it was first published. Set on a withdrawn title too.
   final DateTime? publishedAt;
+
+  /// The source's age rating, set by an admin and shared by every VJ's
+  /// edition of the title: one of [ageRatingCodes], or null.
+  final String? ageRating;
+
+  /// TMDB was asked and has nothing, or couldn't be reached, and no details
+  /// are chosen yet: they need typing in, or another search.
+  bool get detailsMissingFromTmdb =>
+      detailsFrom == null && (tmdbLookup == 'none' || tmdbLookup == 'failed');
 
   bool get published => status == 'published';
   bool get hidden => status == 'hidden';
@@ -766,6 +776,9 @@ class ManualDetails {
     this.year,
     this.genres = const [],
     this.runtimeMinutes,
+    this.ageRating,
+    this.trailer,
+    this.backdropPath,
   });
 
   final String title;
@@ -774,12 +787,36 @@ class ManualDetails {
   final List<String> genres;
   final int? runtimeMinutes;
 
+  /// One of [ageRatingCodes], or null for none.
+  final String? ageRating;
+
+  /// A YouTube address or key: the edition's own trailer.
+  final String? trailer;
+
+  /// A backdrop already uploaded for this edition.
+  final String? backdropPath;
+
+  /// A copy with [backdropPath], once the chosen image is uploaded.
+  ManualDetails withBackdrop(String path) => ManualDetails(
+    title: title,
+    overview: overview,
+    year: year,
+    genres: genres,
+    runtimeMinutes: runtimeMinutes,
+    ageRating: ageRating,
+    trailer: trailer,
+    backdropPath: path,
+  );
+
   Map<String, Object?> toJson() => {
     'title': title,
     'overview': overview,
     'year': year,
     'genres': genres,
     'runtime_minutes': runtimeMinutes,
+    'age_rating': ?ageRating,
+    'trailer': ?trailer,
+    'backdrop_path': ?backdropPath,
   };
 }
 
@@ -1117,7 +1154,8 @@ class AdminApi {
 
   /// Changes what is given of an edition's own details. An empty
   /// [overview], [trailer] or [backdropPath] clears it, so the source's
-  /// shows again.
+  /// shows again. [ageRating] is the source's, shared by every VJ's edition
+  /// of the title; an empty one clears it.
   Future<AdminEdition> updateDetails(
     String id, {
     String? title,
@@ -1127,6 +1165,7 @@ class AdminApi {
     String? overview,
     String? trailer,
     String? backdropPath,
+    String? ageRating,
   }) async => _edition(
     await _send('PATCH', '/editions/${_id(id)}', {
       'display_title': ?title,
@@ -1135,6 +1174,7 @@ class AdminApi {
       'overview': ?overview,
       'trailer': ?trailer,
       'backdrop_path': ?backdropPath,
+      'age_rating': ?ageRating,
     }),
   );
 
@@ -2185,6 +2225,7 @@ class AdminApi {
       publishedAt: json['published_at'] == null
           ? null
           : _time(json['published_at']),
+      ageRating: parseAgeRating(json['age_rating']),
     );
   }
 

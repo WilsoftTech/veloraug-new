@@ -92,6 +92,8 @@ class EditionDetail:
     stale: bool
     vj_id: UUID | None
     vj_photo_path: str | None
+    # Set by an admin (0027): "all", "7", "13", "16" or "18". Never TMDB's.
+    age_rating: str | None = None
     # A movie's one item, or None for a series.
     movie_item: UUID | None = None
     playable: bool = False
@@ -178,7 +180,7 @@ def get_edition(conn: psycopg.Connection, edition_id: UUID) -> EditionDetail | N
                coalesce(e.trailer_key, s.trailer_key), s.tmdb_id, s.details_from,
                s.details_from = 'tmdb'
                  and coalesce(s.fetched_at < now() - %(refresh_after)s, true),
-               v.id, v.photo_path, {_SERVABLE}
+               v.id, v.photo_path, {_SERVABLE}, s.age_rating
         {_FROM}
         where e.id = %(id)s
         """,
@@ -200,6 +202,7 @@ def get_edition(conn: psycopg.Connection, edition_id: UUID) -> EditionDetail | N
         vj_id,
         photo,
         servable,
+        age_rating,
     ) = row[_SUMMARY_COLUMNS:]
     if not servable:
         raise DetailsUnavailable(summary.kind, tmdb_id)
@@ -216,6 +219,7 @@ def get_edition(conn: psycopg.Connection, edition_id: UUID) -> EditionDetail | N
         stale=bool(stale),
         vj_id=vj_id,
         vj_photo_path=photo,
+        age_rating=age_rating,
     )
     items = conn.execute(
         """

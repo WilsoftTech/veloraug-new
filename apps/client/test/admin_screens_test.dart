@@ -68,6 +68,7 @@ Map<String, Object?> edition(
   String? publishedAt,
   String? overview,
   String? trailer,
+  String? ageRating,
 }) => {
   'id': id,
   'kind': kind,
@@ -95,7 +96,18 @@ Map<String, Object?> edition(
   'overview': overview,
   'trailer_key': trailer,
   'source_trailer_key': 'tmdbTrailer1',
+  'age_rating': ageRating,
 };
+
+/// Picks [label] in the age rating dropdown.
+Future<void> chooseAgeRating(WidgetTester tester, String label) async {
+  final field = find.byKey(const ValueKey('age-rating'));
+  await tester.ensureVisible(field);
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
 
 Map<String, Object?> match(int id, String title, int year) => {
   'tmdb_id': id,
@@ -322,6 +334,57 @@ void main() {
       expect(
         find.text('Uploading from somewhere else, or stopped part way'),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('a draft TMDB has nothing for can be typed in from the list', (
+      tester,
+    ) async {
+      final api = adminApi(
+        drafts: [
+          edition('d1', title: 'Omukwano', lookup: 'none'),
+          edition('d2', title: 'Unreached', lookup: 'failed'),
+          edition('d3', title: 'Searching', lookup: 'choose'),
+        ],
+      );
+      api.admin['PUT /editions/d1/source'] = (_) => json(
+        edition('d1', title: 'Omukwano', detailsFrom: 'manual', ageRating: '7'),
+      );
+      await openAdmin(tester, api);
+
+      expect(find.text('Details missing from TMDB'), findsNWidgets(2));
+      await tester.tap(
+        find.widgetWithText(TextButton, 'Type the details in').first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await chooseAgeRating(tester, '7+');
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'Trailer, a YouTube address (optional)',
+        ),
+        'https://youtu.be/abc123XYZ',
+      );
+      await tester.tap(find.widgetWithText(VeloraButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(body(api, '/editions/d1/source'), {
+        'manual': {
+          'title': 'Omukwano',
+          'overview': null,
+          'year': null,
+          'genres': <Object>[],
+          'runtime_minutes': null,
+          'age_rating': '7',
+          'trailer': 'https://youtu.be/abc123XYZ',
+        },
+      });
+      expect(find.text('Details saved'), findsOneWidget);
+      // The list is loaded again.
+      expect(
+        api.adminCalls.where((call) => call == 'GET /drafts').length,
+        greaterThan(1),
       );
     });
 
@@ -762,6 +825,44 @@ void main() {
       expect(find.byType(DraftScreen), findsOneWidget);
     });
 
+    testWidgets('typed details take an age rating and a trailer', (
+      tester,
+    ) async {
+      final api = newDraftApi();
+      await openNewDraft(tester, api);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Title'),
+        'Omukwano',
+      );
+      await chooseVj(tester);
+      await tester.tap(find.text('Type the details in'));
+      await tester.pumpAndSettle();
+      await chooseAgeRating(tester, 'All ages');
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'Trailer, a YouTube address (optional)',
+        ),
+        'https://youtu.be/abc123XYZ',
+      );
+      await create(tester);
+
+      expect(body(api, '/editions/d9/source'), {
+        'manual': {
+          'title': 'Omukwano',
+          'overview': null,
+          'year': null,
+          'genres': <Object>[],
+          'runtime_minutes': null,
+          'age_rating': 'all',
+          'trailer': 'https://youtu.be/abc123XYZ',
+        },
+      });
+      // No backdrop chosen: nothing is uploaded for one.
+      expect(api.adminCalls, isNot(contains('POST /images')));
+    });
+
     testWidgets('typed details are saved, and a part that fails is named '
         'while the draft still opens', (tester) async {
       final api = newDraftApi();
@@ -981,6 +1082,38 @@ void main() {
         expect(find.textContaining(words), findsOneWidget);
       });
     }
+
+    testWidgets('typed details take an age rating, and nothing new is needed '
+        'to publish', (tester) async {
+      final api = adminApi(drafts: [edition('d1', lookup: 'none')]);
+      api.admin['PUT /editions/d1/source'] = (_) => json(
+        edition('d1', detailsFrom: 'manual', lookup: 'manual', ageRating: '18'),
+      );
+      await openDraft(tester, api, 'Fast X');
+
+      await tester.ensureVisible(
+        find.widgetWithText(VeloraButton, 'Type the details in'),
+      );
+      await tester.tap(
+        find.widgetWithText(VeloraButton, 'Type the details in'),
+      );
+      await tester.pumpAndSettle();
+      await chooseAgeRating(tester, '18+');
+      await tester.tap(find.widgetWithText(VeloraButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(body(api, '/editions/d1/source'), {
+        'manual': {
+          'title': 'Fast X',
+          'overview': null,
+          'year': null,
+          'genres': <Object>[],
+          'runtime_minutes': null,
+          'age_rating': '18',
+        },
+      });
+      expect(api.adminCalls, isNot(contains('POST /images')));
+    });
 
     testWidgets('a suggested credit needs confirming', (tester) async {
       final api = adminApi();
@@ -1509,6 +1642,47 @@ void main() {
         'trailer': 'https://youtu.be/abc123XYZ',
       });
       expect(find.text('Details saved'), findsOneWidget);
+    });
+
+    testWidgets('the age rating is saved with the other details', (
+      tester,
+    ) async {
+      final api = titleApi();
+      await openDraft(tester, api, 'Fast X');
+
+      expect(find.text('Not set'), findsOneWidget);
+      await chooseAgeRating(tester, '13+');
+      await tester.ensureVisible(find.text('Save details'));
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+
+      final request = api.requests.lastWhere((r) => r.method == 'PATCH');
+      expect(jsonDecode(request.body), {'age_rating': '13'});
+    });
+
+    testWidgets('Not set clears the age rating', (tester) async {
+      final rated = edition(
+        'd1',
+        status: 'published',
+        missing: const [],
+        vj: 'VJ Junior',
+        detailsFrom: 'tmdb',
+        publishedAt: '2026-11-03T10:00:00Z',
+        ageRating: '16',
+      );
+      final api = adminApi(drafts: [rated]);
+      api.admin['PATCH /editions/d1'] = (_) =>
+          json({...rated, 'age_rating': null});
+      await openDraft(tester, api, 'Fast X');
+
+      expect(find.text('16+'), findsOneWidget);
+      await chooseAgeRating(tester, 'Not set');
+      await tester.ensureVisible(find.text('Save details'));
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+
+      final request = api.requests.lastWhere((r) => r.method == 'PATCH');
+      expect(jsonDecode(request.body), {'age_rating': ''});
     });
 
     testWidgets('offers Hide, Withdraw and Delete', (tester) async {

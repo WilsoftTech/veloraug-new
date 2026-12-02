@@ -13,6 +13,7 @@ import '../widgets/status_badge.dart';
 import '../widgets/velora_button.dart';
 import 'admin_common.dart';
 import 'draft_screen.dart';
+import 'manual_details_dialog.dart';
 import 'new_draft_screen.dart';
 import 'uploads/upload_queue.dart';
 import 'uploads/uploads_view.dart' show UploadsScope;
@@ -135,6 +136,12 @@ class _DraftsViewState extends State<DraftsView> {
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => const NewDraftScreen()));
     if (mounted) _load();
+  }
+
+  /// TMDB has nothing for it: the details are typed in from the list.
+  Future<void> _typeDetails(AdminEdition draft) async {
+    final saved = await typeDetailsFor(context, draft);
+    if (saved != null && mounted) await _load();
   }
 
   Future<void> _delete(AdminEdition draft) async {
@@ -260,6 +267,9 @@ class _DraftsViewState extends State<DraftsView> {
                 draft: draft,
                 onTap: () => _open(draft.id),
                 onDelete: draft.published ? null : () => _delete(draft),
+                onTypeDetails: draft.detailsMissingFromTmdb
+                    ? () => _typeDetails(draft)
+                    : null,
               ),
           if (incomplete.isNotEmpty)
             _IncompleteSection(
@@ -280,6 +290,7 @@ class _DraftTile extends StatelessWidget {
     required this.draft,
     required this.onTap,
     required this.onDelete,
+    this.onTypeDetails,
   });
 
   final AdminEdition draft;
@@ -287,6 +298,9 @@ class _DraftTile extends StatelessWidget {
 
   /// Null for a published edition: it is hidden first, then deleted.
   final VoidCallback? onDelete;
+
+  /// Set when TMDB has nothing for it: opens the typed-details dialog.
+  final VoidCallback? onTypeDetails;
 
   /// At most this many videos' bars, then "and N more".
   static const int _shownStages = 3;
@@ -346,6 +360,23 @@ class _DraftTile extends StatelessWidget {
                           Text(l.readyToPublish),
                         // Under the details, so a narrow phone has room.
                         StatusBadge(label: status, tone: tone),
+                        if (onTypeDetails case final typeDetails?)
+                          Wrap(
+                            spacing: VeloraSpacing.xs,
+                            runSpacing: VeloraSpacing.xxs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              StatusBadge(
+                                label: l.detailsMissingFromTmdb,
+                                tone: StatusTone.warning,
+                              ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.edit_note),
+                                label: Text(l.typeDetails),
+                                onPressed: typeDetails,
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),

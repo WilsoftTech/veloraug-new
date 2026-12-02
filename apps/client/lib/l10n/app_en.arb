@@ -3296,5 +3296,36 @@
   "supportGroup": "Help and support",
   "supportWhatsapp": "Chat on WhatsApp",
   "supportCall": "Call us",
-  "supportEmail": "Email us"
+  "supportEmail": "Email us",
+  "ageRatingAll": "All ages",
+  "@ageRatingAll": {
+    "description": "An age rating badge: the title suits everyone."
+  },
+  "ageRatingAndOver": "{age}+",
+  "@ageRatingAndOver": {
+    "description": "An age rating badge, such as 16+.",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "ageRatingAllSemantics": "Suitable for all ages",
+  "ageRatingSemantics": "For ages {age} and over",
+  "@ageRatingSemantics": {
+    "description": "Read out for an age rating badge.",
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "ageRatingField": "Age rating (optional)",
+  "ageRatingNotSet": "Not set",
+  "ageRatingHelp": "Who the title suits. Set by you, not TMDB. Every VJ's version of this title shares it.",
+  "ageRatingNeedsDetails": "Choose or type the details first to set an age rating.",
+  "trailerOptional": "Trailer, a YouTube address (optional)",
+  "chooseBackdrop": "Choose a backdrop (optional)",
+  "backdropChosen": "Backdrop chosen. It is uploaded when you save.",
+  "detailsMissingFromTmdb": "Details missing from TMDB"
 }

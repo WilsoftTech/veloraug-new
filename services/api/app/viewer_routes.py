@@ -147,6 +147,9 @@ class EditionDetailOut(EditionCard):
     trailer_url: str | None
     vj_id: UUID | None
     vj_photo_url: str | None
+    # Who the title suits, set by an admin: "all", "7", "13", "16" or "18",
+    # or null when not set. Never TMDB's.
+    age_rating: str | None = None
     # For a movie, the item to ask playback for. Null for a series.
     item_id: UUID | None
     playable: bool
@@ -333,6 +336,7 @@ def get_edition(
         trailer_url=f"{YOUTUBE}{detail.trailer_key}" if detail.trailer_key else None,
         vj_id=detail.vj_id,
         vj_photo_url=images.photo(detail.vj_photo_path),
+        age_rating=detail.age_rating,
         item_id=detail.movie_item,
         playable=detail.playable,
         seasons=[

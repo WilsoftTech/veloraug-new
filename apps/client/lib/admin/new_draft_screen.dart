@@ -13,6 +13,7 @@ import 'admin_common.dart';
 import 'category_input.dart';
 import 'draft_screen.dart';
 import 'image_picker.dart';
+import 'manual_details_dialog.dart';
 import 'uploads/file_names.dart' show isVideoFileName, maxVideoBytes;
 import 'uploads/upload_queue.dart';
 import 'uploads/uploads_view.dart' show UploadsScope, formatBytes;
@@ -53,6 +54,7 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
   final _overview = TextEditingController();
   final _genres = TextEditingController();
   final _runtime = TextEditingController();
+  final _trailer = TextEditingController();
 
   EditionKind _kind = EditionKind.movie;
 
@@ -63,6 +65,10 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
   DetailsSource _details = DetailsSource.tmdb;
   List<String> _categories = const [];
   PickedImage? _poster;
+
+  /// With typed-in details: uploaded once the draft is made.
+  PickedImage? _backdrop;
+  String? _ageRating;
   PickedVideo? _video;
 
   List<AdminVj> _vjs = const [];
@@ -94,6 +100,7 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
       _overview,
       _genres,
       _runtime,
+      _trailer,
     ]) {
       c.dispose();
     }
@@ -186,6 +193,18 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
       return;
     }
     setState(() => _poster = image);
+  }
+
+  Future<void> _chooseBackdrop() async {
+    final l = context.l10n;
+    final image = await pickImage();
+    if (image == null || !mounted) return;
+    if (image.bytes.length > maxImageBytes) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l.imageTooBig)));
+      return;
+    }
+    setState(() => _backdrop = image);
   }
 
   Future<void> _chooseVideo() async {
@@ -284,19 +303,26 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
           );
         case DetailsSource.typed:
           final overview = _overview.text.trim();
+          final trailer = _trailer.text.trim();
           await step(
             l.details,
-            () => api.typeDetails(
+            () => saveTypedDetails(
+              api,
               editionId,
-              ManualDetails(
-                title: title,
-                year: year,
-                overview: overview.isEmpty ? null : overview,
-                genres: [
-                  for (final genre in _genres.text.split(','))
-                    if (genre.trim().isNotEmpty) genre.trim(),
-                ],
-                runtimeMinutes: int.tryParse(_runtime.text.trim()),
+              TypedDetails(
+                details: ManualDetails(
+                  title: title,
+                  year: year,
+                  overview: overview.isEmpty ? null : overview,
+                  genres: [
+                    for (final genre in _genres.text.split(','))
+                      if (genre.trim().isNotEmpty) genre.trim(),
+                  ],
+                  runtimeMinutes: int.tryParse(_runtime.text.trim()),
+                  ageRating: _ageRating,
+                  trailer: trailer.isEmpty ? null : trailer,
+                ),
+                backdrop: _backdrop,
               ),
             ),
           );
@@ -608,6 +634,39 @@ class _NewDraftScreenState extends State<NewDraftScreen> {
                             max: 1000,
                             optional: true,
                           ),
+                        ),
+                        AgeRatingField(
+                          value: _ageRating,
+                          onChanged: (code) =>
+                              setState(() => _ageRating = code),
+                        ),
+                        VeloraTextField(
+                          label: l.trailerOptional,
+                          hintText: 'https://youtu.be/…',
+                          controller: _trailer,
+                          keyboardType: TextInputType.url,
+                        ),
+                        Wrap(
+                          spacing: VeloraSpacing.sm,
+                          runSpacing: VeloraSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            VeloraButton(
+                              label: l.chooseBackdrop,
+                              icon: Icons.wallpaper,
+                              variant: VeloraButtonVariant.secondary,
+                              onPressed: _chooseBackdrop,
+                            ),
+                            if (_backdrop != null) ...[
+                              Text(l.backdropChosen),
+                              VeloraButton(
+                                label: l.remove,
+                                variant: VeloraButtonVariant.tertiary,
+                                onPressed: () =>
+                                    setState(() => _backdrop = null),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ],

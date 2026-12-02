@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:veloraug/l10n/app_localizations.dart';
 import 'package:veloraug/theme/tokens.dart';
 import 'package:veloraug/theme/velora_theme.dart';
+import 'package:veloraug/widgets/age_rating_badge.dart';
 import 'package:veloraug/widgets/movie_card.dart';
 import 'package:veloraug/widgets/rating_badge.dart';
 
@@ -23,6 +24,28 @@ Widget _app(Widget child, {double textScale = 1}) => MaterialApp(
 );
 
 void main() {
+  group('AgeRatingBadge', () {
+    for (final (code, text, spoken) in [
+      ('all', 'All ages', 'Suitable for all ages'),
+      ('7', '7+', 'For ages 7 and over'),
+      ('18', '18+', 'For ages 18 and over'),
+    ]) {
+      testWidgets('$code reads "$text", without a star', (tester) async {
+        await tester.pumpWidget(_app(AgeRatingBadge(code: code)));
+
+        expect(find.text(text), findsOneWidget);
+        expect(find.bySemanticsLabel(spoken), findsOneWidget);
+        expect(find.byIcon(Icons.star_rounded), findsNothing);
+      });
+    }
+
+    testWidgets('shows nothing without one', (tester) async {
+      await tester.pumpWidget(_app(const AgeRatingBadge(code: null)));
+
+      expect(find.byType(Text), findsNothing);
+    });
+  });
+
   group('RatingBadge', () {
     testWidgets('shows the score to one decimal and the votes, no logo', (
       tester,

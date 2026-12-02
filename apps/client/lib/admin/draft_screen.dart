@@ -15,6 +15,7 @@ import '../widgets/velora_text_field.dart';
 import 'admin_common.dart';
 import 'category_input.dart';
 import 'image_picker.dart';
+import 'manual_details_dialog.dart';
 import 'uploads/uploads_view.dart' show UploadsScope;
 
 /// One edition, as an admin works on it: its videos and upload keys, a
@@ -684,12 +685,12 @@ class _DraftScreenState extends State<DraftScreen> {
   }
 
   Future<void> _typeDetails(AdminEdition edition) async {
-    final details = await showDialog<ManualDetails>(
+    final typed = await showDialog<TypedDetails>(
       context: context,
-      builder: (_) => _ManualDetailsDialog(title: edition.displayTitle),
+      builder: (_) => ManualDetailsDialog(title: edition.displayTitle),
     );
-    if (details == null || !mounted) return;
-    await _change((api) => api.typeDetails(edition.id, details));
+    if (typed == null || !mounted) return;
+    await _change((api) => saveTypedDetails(api, edition.id, typed));
   }
 
   // --- Poster ----------------------------------------------------------------
@@ -1171,110 +1172,6 @@ class _AddEpisodeDialogState extends State<_AddEpisodeDialog> {
   }
 }
 
-/// Details typed in when TMDB has nothing. Pops with them.
-class _ManualDetailsDialog extends StatefulWidget {
-  const _ManualDetailsDialog({required this.title});
-
-  final String title;
-
-  @override
-  State<_ManualDetailsDialog> createState() => _ManualDetailsDialogState();
-}
-
-class _ManualDetailsDialogState extends State<_ManualDetailsDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _title = TextEditingController(text: widget.title);
-  final _year = TextEditingController();
-  final _overview = TextEditingController();
-  final _genres = TextEditingController();
-  final _runtime = TextEditingController();
-
-  @override
-  void dispose() {
-    for (final c in [_title, _year, _overview, _genres, _runtime]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _submit() {
-    if (!(_form.currentState?.validate() ?? false)) return;
-    final overview = _overview.text.trim();
-    Navigator.of(context).pop(
-      ManualDetails(
-        title: _title.text.trim(),
-        year: int.tryParse(_year.text.trim()),
-        overview: overview.isEmpty ? null : overview,
-        genres: [
-          for (final genre in _genres.text.split(','))
-            if (genre.trim().isNotEmpty) genre.trim(),
-        ],
-        runtimeMinutes: int.tryParse(_runtime.text.trim()),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    return AlertDialog(
-      title: Text(l.typeDetails),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: VeloraLayout.readingWidth),
-        child: Form(
-          key: _form,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: VeloraSpacing.sm,
-              children: [
-                VeloraTextField(
-                  label: l.originalTitle,
-                  controller: _title,
-                  validator: (v) =>
-                      (v ?? '').trim().isEmpty ? l.required : null,
-                ),
-                VeloraTextField(
-                  label: l.yearOptional,
-                  controller: _year,
-                  keyboardType: TextInputType.number,
-                  validator: (v) =>
-                      checkNumber(l, v, min: 1900, max: 2100, optional: true),
-                ),
-                VeloraTextField(
-                  label: l.runtimeOptional,
-                  controller: _runtime,
-                  keyboardType: TextInputType.number,
-                  validator: (v) =>
-                      checkNumber(l, v, min: 1, max: 1000, optional: true),
-                ),
-                VeloraTextField(
-                  label: l.genresOptional,
-                  helperText: l.genresHelp,
-                  controller: _genres,
-                ),
-                VeloraTextField(
-                  label: l.overviewOptional,
-                  controller: _overview,
-                  maxLines: 5,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
-        ),
-        VeloraButton(label: l.save, onPressed: _submit),
-      ],
-    );
-  }
-}
-
 /// An episode's own actions: edit, hide or show, withdraw, delete.
 class _EpisodeMenu extends StatelessWidget {
   const _EpisodeMenu({
@@ -1446,6 +1343,7 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
         : 'https://youtu.be/${widget.edition.trailerKey}',
   );
   late String _language = widget.edition.language;
+  late String? _ageRating = widget.edition.ageRating;
   List<AdminLanguage> _languages = const [];
   bool _saving = false;
   bool _started = false;
@@ -1488,6 +1386,8 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
         language: _language != e.language ? _language : null,
         overview: overview != (e.overview ?? '') ? overview : null,
         trailer: trailer != oldTrailer ? trailer : null,
+        // Empty clears it.
+        ageRating: _ageRating != e.ageRating ? (_ageRating ?? '') : null,
       ),
       done: l.detailsSaved,
     );
@@ -1587,6 +1487,11 @@ class _ViewerDetailsState extends State<_ViewerDetails> {
                     ),
                   ),
                 ],
+              ),
+              AgeRatingField(
+                value: _ageRating,
+                enabled: !_saving,
+                onChanged: (code) => setState(() => _ageRating = code),
               ),
               VeloraTextField(
                 label: l.descriptionForViewers,
