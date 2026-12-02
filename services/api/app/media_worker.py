@@ -1633,4 +1633,13 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # Run as `python -m app.media_worker`, as the container does, this file is
+    # the module __main__. The converter client imports app.media_worker, which
+    # loads this file a second time, with its own ConversionFailed and the rest:
+    # the converter's errors then missed every handler here, and each fell
+    # through to "an unexpected error", its message lost, counted as a failure
+    # even when it should wait (running out of storage space). So the worker
+    # runs from app.media_worker, the one copy everything else imports.
+    from app.media_worker import main as worker_main
+
+    worker_main()
