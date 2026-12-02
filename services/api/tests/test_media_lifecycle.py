@@ -6,6 +6,7 @@ a real local Postgres, as veloraug_media. See docs/architecture/MEDIA_LIFECYCLE.
 """
 
 import os
+import runpy
 import sys
 import time
 import types
@@ -137,6 +138,30 @@ def test_an_unreachable_converter_is_unavailable_not_a_bad_file(monkeypatch):
 
     assert failure.value.code == "converter_unavailable"
     assert "no socket" not in str(failure.value)
+
+
+# runpy warns of exactly the two copies this test is about.
+@pytest.mark.filterwarnings("ignore:'app.media_worker' found in sys.modules")
+def test_run_as_a_module_the_worker_runs_from_the_imported_copy(monkeypatch):
+    # The container runs `python -m app.media_worker`, which loads this file as
+    # __main__, apart from app.media_worker, the copy the converter client
+    # imports. The worker used to run from __main__, so the converter's
+    # ConversionFailed, app.media_worker's, missed every handler: Ever Night
+    # S2 E42 failed four times as "an unexpected error (ConversionFailed)",
+    # FFmpeg's message lost. It must run from the one imported copy.
+    runs = []
+    monkeypatch.setattr(media_worker, "main", lambda: runs.append(True))
+
+    as_main = runpy.run_module("app.media_worker", run_name="__main__")
+
+    assert runs == [True]
+    # Why: the __main__ copy's classes aren't the imported copy's.
+    assert as_main["ConversionFailed"] is not media_worker.ConversionFailed
+
+
+def test_the_converter_raises_the_errors_the_worker_catches():
+    assert media_converter.ConversionFailed is media_worker.ConversionFailed
+    assert media_converter.ConverterUnavailable is media_worker.ConverterUnavailable
 
 
 def test_settings_build_the_policy_and_reject_a_marker_path(monkeypatch):
