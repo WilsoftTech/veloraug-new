@@ -220,6 +220,15 @@ class FakeApi {
   int inboxStatus = 200;
   int markReadStatus = 204;
   final markedRead = <Object?>[];
+
+  /// GET /api/v1/me/downloads: the download history.
+  List<Map<String, Object?>> downloadHistory = [];
+
+  /// The answer to each DELETE of history, notifications or downloads.
+  int clearStatus = 204;
+
+  /// Which lists were cleared, by path, in order.
+  final cleared = <String>[];
   Map<String, Object?> deletion = {
     'available': false,
     'state': 'none',
@@ -415,6 +424,25 @@ class FakeApi {
           'can_download': false,
         },
       });
+    }
+    if (request.method == 'DELETE' &&
+        (path == '/api/v1/me/history' ||
+            path == '/api/v1/me/notifications' ||
+            path == '/api/v1/me/downloads')) {
+      if (clearStatus != 204) return json({'detail': 'x'}, clearStatus);
+      cleared.add(path);
+      switch (path) {
+        case '/api/v1/me/history':
+          history = [];
+        case '/api/v1/me/notifications':
+          inbox = {'notifications': <Object>[], 'unread': 0};
+        default:
+          downloadHistory = [];
+      }
+      return http.Response('', 204);
+    }
+    if (path == '/api/v1/me/downloads') {
+      return json(downloadHistory);
     }
     if (path == '/api/v1/me/history') {
       return historyStatus == 200

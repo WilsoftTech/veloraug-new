@@ -141,6 +141,41 @@ class SignInPrompt extends StatelessWidget {
   }
 }
 
+/// Asks before clearing a list, such as the watch history. True once the
+/// viewer confirms.
+Future<bool> confirmClear(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final l = context.l10n;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(l.clear),
+        ),
+      ],
+    ),
+  );
+  return yes == true;
+}
+
+/// Says how clearing went, in a snack bar.
+void showClearResult(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
 /// A titled group of rows, such as "Membership".
 class AccountGroup extends StatelessWidget {
   const AccountGroup({super.key, required this.title, required this.rows});

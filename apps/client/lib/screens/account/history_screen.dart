@@ -41,6 +41,7 @@ class _HistoryBodyState extends State<HistoryBody> {
   List<HistoryEntry>? _entries;
   AccountFailure? _failure;
   bool _started = false;
+  bool _clearing = false;
 
   @override
   void didChangeDependencies() {
@@ -63,6 +64,32 @@ class _HistoryBodyState extends State<HistoryBody> {
       if (mounted) setState(() => _entries = entries);
     } on AccountException catch (error) {
       if (mounted) setState(() => _failure = error.failure);
+    }
+  }
+
+  /// Asks, then clears it on the server, and shows the empty list.
+  Future<void> _clear() async {
+    final api = accountApiOf(context);
+    final l = context.l10n;
+    if (api == null || _clearing) return;
+    final yes = await confirmClear(
+      context,
+      title: l.clearHistoryTitle,
+      message: l.clearHistoryMessage,
+    );
+    if (!yes || !mounted) return;
+    setState(() => _clearing = true);
+    try {
+      await api.clearHistory();
+      if (!mounted) return;
+      setState(() => _entries = const []);
+      showClearResult(context, l.historyCleared);
+    } on AccountException catch (error) {
+      if (mounted) {
+        showClearResult(context, accountFailureMessage(l, error.failure));
+      }
+    } finally {
+      if (mounted) setState(() => _clearing = false);
     }
   }
 
@@ -101,9 +128,21 @@ class _HistoryBodyState extends State<HistoryBody> {
               title: l.historyEmptyTitle,
               message: l.historyEmptyMessage,
             )
-          else
+          else ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: VeloraButton(
+                label: l.clearHistory,
+                icon: Icons.delete_sweep_outlined,
+                variant: VeloraButtonVariant.tertiary,
+                isLoading: _clearing,
+                loadingLabel: l.saving,
+                onPressed: _clear,
+              ),
+            ),
             for (final entry in entries)
               _HistoryTile(key: ValueKey(entry.itemId), entry: entry),
+          ],
         ],
       ),
     );

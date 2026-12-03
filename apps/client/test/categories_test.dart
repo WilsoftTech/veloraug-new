@@ -57,7 +57,9 @@ void main() {
       expect(
         tester.getTopLeft(indianChip).dx,
         lessThan(
-          tester.getTopLeft(find.widgetWithText(ActionChip, 'Search titles')).dx,
+          tester
+              .getTopLeft(find.widgetWithText(ActionChip, 'Search titles'))
+              .dx,
         ),
       );
 

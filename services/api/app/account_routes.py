@@ -1,6 +1,7 @@
-"""The account hub's routes: watch history, notifications, and deleting the
-account. Each acts only on the signed-in viewer, named by the verified
-token, never by anything in the request.
+"""The account hub's routes: watch history, notifications, download history,
+clearing each of them, and deleting the account. Each acts only on the
+signed-in viewer, named by the verified token, never by anything in the
+request.
 """
 
 import logging
@@ -154,6 +155,14 @@ def my_history(
     ]
 
 
+@router.delete("/history", status_code=status.HTTP_204_NO_CONTENT)
+def clear_history(user: Viewer, db: AppDatabase) -> Response:
+    """Clears the viewer's watch history, with where they got to in each."""
+    with db.as_user(user.user_id) as conn:
+        account.clear_history(conn, user.user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 class ProgressOut(BaseModel):
     item_id: UUID
     # Null once finished.
@@ -287,6 +296,66 @@ def mark_read(body: MarkReadIn, user: Viewer, db: AppDatabase) -> Response:
         else:
             ids = list(dict.fromkeys(body.ids))
         account.mark_read(conn, user.user_id, ids)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/notifications", status_code=status.HTTP_204_NO_CONTENT)
+def clear_notifications(user: Viewer, db: AppDatabase) -> Response:
+    """Clears the inbox: only notifications after now are shown."""
+    with db.as_user(user.user_id) as conn:
+        account.clear_notifications(conn, user.user_id, _now())
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Download history --------------------------------------------------------
+
+
+class DownloadOut(BaseModel):
+    id: UUID
+    item_id: UUID
+    # Null when the title isn't published any more: file_title names it.
+    edition: EditionCard | None
+    file_title: str
+    season: int | None
+    episode: int | None
+    episode_title: str | None
+    device_label: str | None
+    downloaded_at: datetime
+
+
+@router.get("/downloads")
+def my_downloads(
+    user: Viewer,
+    db: AppDatabase,
+    images: Images,
+    limit: Annotated[int, Query(ge=1, le=account.MAX_DOWNLOADS)] = 50,
+) -> list[DownloadOut]:
+    """What the viewer downloaded on a paid plan, on every device, latest
+    first."""
+    with db.as_user(user.user_id) as conn:
+        entries = account.download_history(conn, user.user_id, limit)
+    return [
+        DownloadOut(
+            id=entry.id,
+            item_id=entry.item_id,
+            edition=_card(entry.edition, images) if entry.edition else None,
+            file_title=entry.file_title,
+            season=entry.season,
+            episode=entry.episode,
+            episode_title=entry.episode_title,
+            device_label=entry.device_label,
+            downloaded_at=entry.downloaded_at,
+        )
+        for entry in entries
+    ]
+
+
+@router.delete("/downloads", status_code=status.HTTP_204_NO_CONTENT)
+def clear_downloads(user: Viewer, db: AppDatabase) -> Response:
+    """Clears the download history. Each plan's download allowance still
+    counts what was downloaded."""
+    with db.as_user(user.user_id) as conn:
+        account.clear_download_history(conn, user.user_id, _now())
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

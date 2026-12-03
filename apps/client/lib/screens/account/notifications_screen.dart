@@ -73,6 +73,7 @@ class _NotificationsBodyState extends State<NotificationsBody> {
   NotificationInbox? _inbox;
   AccountFailure? _failure;
   bool _marking = false;
+  bool _clearing = false;
   bool _started = false;
 
   @override
@@ -121,6 +122,34 @@ class _NotificationsBodyState extends State<NotificationsBody> {
     }
   }
 
+  /// Asks, then clears the inbox on the server, and shows it empty.
+  Future<void> _clear() async {
+    final api = accountApiOf(context);
+    final l = context.l10n;
+    if (api == null || _clearing || _marking) return;
+    final yes = await confirmClear(
+      context,
+      title: l.clearNotificationsTitle,
+      message: l.clearNotificationsMessage,
+    );
+    if (!yes || !mounted) return;
+    setState(() => _clearing = true);
+    try {
+      await api.clearNotifications();
+      if (!mounted) return;
+      setState(
+        () => _inbox = const NotificationInbox(notifications: [], unread: 0),
+      );
+      showClearResult(context, l.notificationsCleared);
+    } on AccountException catch (error) {
+      if (mounted) {
+        showClearResult(context, accountFailureMessage(l, error.failure));
+      }
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -162,18 +191,29 @@ class _NotificationsBodyState extends State<NotificationsBody> {
               message: l.notificationsEmptyMessage,
             )
           else ...[
-            if (inbox.unread > 0)
-              Align(
-                alignment: Alignment.centerRight,
-                child: VeloraButton(
-                  label: l.markAllRead,
-                  icon: Icons.done_all,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: VeloraSpacing.xs,
+              children: [
+                if (inbox.unread > 0)
+                  VeloraButton(
+                    label: l.markAllRead,
+                    icon: Icons.done_all,
+                    variant: VeloraButtonVariant.tertiary,
+                    isLoading: _marking,
+                    loadingLabel: l.saving,
+                    onPressed: _clearing ? null : () => _markRead(),
+                  ),
+                VeloraButton(
+                  label: l.clearNotifications,
+                  icon: Icons.delete_sweep_outlined,
                   variant: VeloraButtonVariant.tertiary,
-                  isLoading: _marking,
+                  isLoading: _clearing,
                   loadingLabel: l.saving,
-                  onPressed: () => _markRead(),
+                  onPressed: _marking ? null : _clear,
                 ),
-              ),
+              ],
+            ),
             Card.outlined(
               clipBehavior: Clip.antiAlias,
               child: Column(

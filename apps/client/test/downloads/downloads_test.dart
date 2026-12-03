@@ -42,10 +42,7 @@ void main() {
   test('the qualities come with the grant: no playlist is read', () async {
     await downloads.offer(movieId);
 
-    expect(
-      server.requests.where((r) => r.url.path.endsWith('.m3u8')),
-      isEmpty,
-    );
+    expect(server.requests.where((r) => r.url.path.endsWith('.m3u8')), isEmpty);
   });
 
   test('an older API\'s grant still finds its qualities', () async {

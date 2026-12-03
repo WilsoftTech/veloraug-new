@@ -92,6 +92,7 @@ def clean(owner_url):
                 "watch_history",
                 "watch_list",
                 "notification_reads",
+                "account_clears",
                 "account_deletions",
             ):
                 conn.execute(f"delete from public.{table}")
@@ -392,6 +393,10 @@ def test_deletion_removes_only_this_accounts_data_and_keeps_payments(
     with TestClient(make(app_url, deletion=True, identity=identity)) as api:
         assert api.get("/api/v1/me", headers=as_user(bystander)).status_code == 200
         watch(api, catalogue["movie"].item_id, bystander)
+        # Cleared notifications, kept as a time (0028).
+        cleared = api.delete("/api/v1/me/notifications", headers=as_user(user))
+        assert cleared.status_code == 204
+        assert count(owner_url, "account_clears", user) == 1
         prices.execute(
             "insert into public.payments (user_id, plan_id, plan_name, days, "
             "amount_ugx, email, max_devices, max_streams) values (%s, "
@@ -410,6 +415,7 @@ def test_deletion_removes_only_this_accounts_data_and_keeps_payments(
     assert identity.deleted == [user]
     assert count(owner_url, "profiles", user) == 0
     assert count(owner_url, "watch_history", user) == 0
+    assert count(owner_url, "account_clears", user) == 0
     assert count(owner_url, "devices", user, "revoked_at is null") == 0
     assert count(owner_url, "payments", user) == 1
     # Someone else's account is untouched.

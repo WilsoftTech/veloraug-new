@@ -427,6 +427,28 @@ class Downloads extends ChangeNotifier {
     await _save();
   }
 
+  /// Takes finished and failed downloads off the list. A finished one's
+  /// file stays in Downloads/VeloraUG, the viewer's to keep. A failed one
+  /// is removed as Delete would, so no partial file is left behind.
+  Future<void> clearFinished() async {
+    final gone = [
+      for (final d in _downloads)
+        if (d.state == FileState.done || d.state == FileState.failed) d,
+    ];
+    if (gone.isEmpty) return;
+    for (final download in gone) {
+      if (download.state != FileState.failed) continue;
+      try {
+        await target.remove(download.id);
+      } on Object {
+        // Already gone.
+      }
+    }
+    _downloads.removeWhere(gone.contains);
+    _notify();
+    await _save();
+  }
+
   /// Asks Android where each download has got to.
   Future<void> refresh() async {
     if (!followed || _downloads.isEmpty) return;

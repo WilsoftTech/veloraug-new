@@ -8,6 +8,10 @@ so only real events appear, each with a stable ID: a confirmed payment, a
 refund, a pass ending soon or ended, a device an admin removed. Only which
 ones were read is stored. They carry a plan's name or a device's label at
 most: never an amount, a phone number, an email or a payment reference.
+
+Clearing deletes the watch history. Notifications and download history can't
+be deleted, so clearing them keeps the time, and older ones are left out
+(migration 0028).
 """
 
 from dataclasses import dataclass
@@ -101,6 +105,27 @@ def history(conn: psycopg.Connection, user_id: UUID, limit: int) -> list[History
         (user_id, limit),
     ).fetchall()
     return [HistoryEntry(*row[:7], edition=EditionSummary(*row[7:])) for row in rows]
+
+
+def clear_history(conn: psycopg.Connection, user_id: UUID) -> int:
+    """Deletes everything the viewer watched, and where they got to. A film
+    playing now stops saving its place until it is played again."""
+    return conn.execute(
+        "delete from public.watch_history where user_id = %s", (user_id,)
+    ).rowcount
+
+
+def _clear(conn: psycopg.Connection, user_id: UUID, column: str, at: datetime):
+    """Keeps when the viewer cleared notifications or downloads."""
+    if column not in ("notifications_before", "downloads_before"):
+        raise ValueError(column)
+    conn.execute(
+        f"""
+        insert into public.account_clears (user_id, {column}) values (%s, %s)
+        on conflict (user_id) do update set {column} = excluded.{column}
+        """,
+        (user_id, at),
+    )
 
 
 @dataclass(frozen=True)
@@ -263,7 +288,9 @@ select e.id, e.kind, e.at, e.plan_name, e.device_label, r.notification_id is not
 from events e
 left join public.notification_reads r
   on r.user_id = %(user)s and r.notification_id = e.id
+left join public.account_clears c on c.user_id = %(user)s
 where e.at > %(since)s and e.at <= %(now)s
+  and (c.notifications_before is null or e.at > c.notifications_before)
 order by e.at desc, e.id
 limit %(limit)s
 """
@@ -303,6 +330,68 @@ def mark_read(conn: psycopg.Connection, user_id: UUID, ids: list[str]) -> None:
         """,
         (user_id, ids),
     )
+
+
+def clear_notifications(conn: psycopg.Connection, user_id: UUID, now: datetime):
+    """Hides every notification so far. Only newer ones are shown."""
+    _clear(conn, user_id, "notifications_before", now)
+
+
+# --- Download history --------------------------------------------------------
+
+MAX_DOWNLOADS = 100
+
+
+@dataclass(frozen=True)
+class DownloadEntry:
+    id: UUID
+    item_id: UUID
+    # The file's name, as the viewer saw it. Shown when the title isn't
+    # published any more.
+    file_title: str
+    downloaded_at: datetime
+    device_label: str | None
+    season: int | None
+    episode: int | None
+    episode_title: str | None
+    # None when the title isn't published any more.
+    edition: EditionSummary | None
+
+
+def download_history(
+    conn: psycopg.Connection, user_id: UUID, limit: int = MAX_DOWNLOADS
+) -> list[DownloadEntry]:
+    """What the viewer downloaded on a paid plan, on any device, latest
+    first: the claims the media gateway completed (0026), including those
+    an admin reset afterwards. Only those since the viewer last cleared it."""
+    rows = conn.execute(
+        f"""
+        select c.id, c.item_id, c.title, c.completed_at, dv.label,
+               i.season, i.episode, i.episode_title, {_SUMMARY}
+        from public.download_claims c
+        left join public.devices dv on dv.id = c.device_id
+        left join public.items i on i.id = c.item_id
+        left join (public.editions e {_FROM_REST}) on e.id = i.edition_id
+        left join public.account_clears k on k.user_id = c.user_id
+        where c.user_id = %s and c.completed_at is not null
+          and (k.downloads_before is null or c.completed_at > k.downloads_before)
+        order by c.completed_at desc, c.id
+        limit %s
+        """,
+        (user_id, limit),
+    ).fetchall()
+    return [
+        DownloadEntry(
+            *row[:8], edition=EditionSummary(*row[8:]) if row[8] is not None else None
+        )
+        for row in rows
+    ]
+
+
+def clear_download_history(conn: psycopg.Connection, user_id: UUID, now: datetime):
+    """Hides every download so far from the viewer's list. The claims stay:
+    they still count towards the plan's allowance."""
+    _clear(conn, user_id, "downloads_before", now)
 
 
 # --- Account deletion --------------------------------------------------------
@@ -382,6 +471,7 @@ def remove_account_data(conn: psycopg.Connection, user_id: UUID, now: datetime) 
     conn.execute("delete from public.watch_history where user_id = %s", (user_id,))
     conn.execute("delete from public.watch_list where user_id = %s", (user_id,))
     conn.execute("delete from public.notification_reads where user_id = %s", (user_id,))
+    conn.execute("delete from public.account_clears where user_id = %s", (user_id,))
     conn.execute("delete from public.profiles where user_id = %s", (user_id,))
     conn.execute(
         """
