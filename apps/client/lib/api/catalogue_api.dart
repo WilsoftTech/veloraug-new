@@ -406,7 +406,7 @@ class CatalogueApi {
   }
 
   /// The newest titles with something to watch, for Home's hero: at most
-  /// three.
+  /// six.
   Future<List<FeaturedTitle>> featured() async {
     final json = await _get('/api/v1/featured');
     return [

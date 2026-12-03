@@ -251,14 +251,17 @@ def test_featured_has_the_newest_playable_titles_without_test_films(api, catalog
 
 
 @needs_database
-def test_featured_shows_at_most_three(api, owner, catalogue):
-    for n in range(3):
+def test_featured_shows_the_six_newest(api, owner, catalogue):
+    for n in range(7):
         draft = editions.create_draft(owner, kind="movie", title=f"New {n}")
         describe(owner, draft.edition_id, vj_id=catalogue["junior"], title=f"New {n}")
         ready(owner, draft.item_id)
         editions.publish(owner, draft.edition_id)
 
-    assert [row["title"] for row in featured(api)] == ["New 2", "New 1", "New 0"]
+    # Seven new ones and the catalogue's own: only the six newest.
+    assert [row["title"] for row in featured(api)] == [
+        f"New {n}" for n in range(6, 0, -1)
+    ]
 
 
 @needs_database

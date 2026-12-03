@@ -472,5 +472,28 @@ void main() {
         });
       }
     }
+
+    // The server sends up to six: their dots and the pause button still
+    // fit on the narrowest phone.
+    testWidgets('six titles, 320 pixels wide', (tester) async {
+      reduceMotion(tester);
+      final api = featuredApi();
+      for (final (id, title) in [
+        ('m3', 'Wanted'),
+        ('m4', 'Hope'),
+        ('m5', 'Alpha'),
+      ]) {
+        api
+          ..featured.add(featuredTitle(id, title: title))
+          ..editions.add(card(id, title: title));
+      }
+      await pumpApp(tester, api, size: const Size(320, 1000));
+
+      expect(tester.takeException(), isNull);
+      expect(find.bySemanticsLabel('Show title 6 of 6'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Show title 6 of 6'));
+      await tester.pumpAndSettle();
+      expect(showing('Alpha'), isTrue);
+    });
   });
 }
