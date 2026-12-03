@@ -464,9 +464,58 @@ def test_the_clean_up_worker_is_chosen_by_a_setting(monkeypatch):
     monkeypatch.setenv(
         "VELORAUG_MEDIA_DATABASE_URL", "postgresql://veloraug_media:pw@db/x"
     )
-    assert WorkerSettings().policy().converts is True
+    monkeypatch.setenv("VELORAUG_MEDIA_WORKER_ID", "media")
+    converting = WorkerSettings().policy()
+    assert (converting.converts, converting.worker_id) == (True, "media")
     monkeypatch.setenv("VELORAUG_MEDIA_CONVERTS", "false")
-    assert WorkerSettings().policy().converts is False
+    cleanup = WorkerSettings().policy()
+    # Never the converting worker's name, even with one WORKER_ID for both.
+    assert (cleanup.converts, cleanup.worker_id) == (False, "media-cleanup")
+
+
+@needs_database
+def test_a_lost_lease_is_never_published_by_the_worker_that_lost_it(
+    owner_url, media_database, folders, quiet_queue, quiet_cleanup
+):
+    uploads, output = folders
+    film = new_original(owner_url, uploads)
+    cleanup = Worker(
+        media_database,
+        uploads,
+        output,
+        policy=Policy(worker_id="b", converts=False, recover_seconds=0),
+    )
+
+    class LeaseLostMidConversion(FakeTools):
+        """The database was away longer than the lease while FFmpeg ran, and
+        the clean-up worker put the film back."""
+
+        def __call__(self, command, **kwargs):
+            if command[0] == "ffmpeg" and "-var_stream_map" in command:
+                with psycopg.connect(owner_url) as conn:
+                    conn.execute(
+                        "update public.media_originals set lease_expires_at = "
+                        "now() - interval '1 second' where id = %s",
+                        (film,),
+                    )
+                cleanup._maybe_recover()
+            return super().__call__(command, **kwargs)
+
+    publisher = RecordingPublisher(owner_url)
+    converting = Worker(
+        media_database,
+        uploads,
+        output,
+        run=LeaseLostMidConversion(),
+        publisher=publisher,
+        policy=Policy(worker_id="a"),
+    )
+    assert converting.claim() == film
+
+    assert converting.process(film) == "received"
+    assert publisher.calls == []
+    assert lifecycle(owner_url, film)[0::4] == ("received", None)
+    assert converting.heartbeat() == 0
 
 
 @needs_database

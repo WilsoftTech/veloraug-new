@@ -1036,6 +1036,23 @@ class Worker:
                 {"id": original_id, "state": state, **fields},
             )
 
+    def _hand_to_publishing(self, original_id: uuid.UUID) -> bool:
+        """Moves a converted original to 'publishing', keeping its lease, but
+        only while this worker still holds that lease, as heartbeat() requires.
+        False when the lease was lost and the original put back."""
+        self._progress.pop(original_id, None)
+        with self.database.anonymous() as conn:
+            moved = conn.execute(
+                """
+                update public.media_originals
+                set state = 'publishing', updated_at = now(), progress_at = now(),
+                    progress = 0, attempts = 0, failure_code = null, reason = null
+                where id = %s and state = 'converting' and lease_owner = %s
+                """,
+                (original_id, self.policy.worker_id),
+            ).rowcount
+        return moved == 1
+
     def report(self, original_id: uuid.UUID, percent: int) -> None:
         """Writes how far converting or publishing has got, now and then.
         A failure to write it never stops the work."""
@@ -1319,7 +1336,18 @@ class Worker:
                 counts=True,
             )
         elapsed = self.clock() - started
-        self._set(original_id, "publishing", attempts=0, failure_code=None, reason=None)
+        if not self._hand_to_publishing(original_id):
+            # The lease ran out mid-conversion (the database was away longer
+            # than lease_seconds) and another worker put the original back.
+            # It is converted again, and only that new lease publishes it, so
+            # two workers never publish the same original. The output is left
+            # alone: the next conversion clears it.
+            self._active.discard(original_id)
+            logger.warning(
+                "original %s converted, but its lease was lost; not publishing",
+                original_id,
+            )
+            return "received"
         logger.info(
             "original %s converted in %.0f s, %.2f s per second of film",
             original_id,
@@ -1579,8 +1607,13 @@ class WorkerSettings(MediaSettings):
             root_marker=self.root_marker,
             volume_id=self.volume_id,
         )
-        if self.worker_id:
-            values["worker_id"] = self.worker_id[:100]
+        worker_id = self.worker_id or socket.gethostname()
+        if not self.converts:
+            # Both workers read media.env, so a WORKER_ID set there would name
+            # them alike, and the clean-up worker's recover() at start-up would
+            # put back the converting worker's live work as its own.
+            worker_id = f"{worker_id[:92]}-cleanup"
+        values["worker_id"] = worker_id[:100]
         return Policy(**values)
 
 

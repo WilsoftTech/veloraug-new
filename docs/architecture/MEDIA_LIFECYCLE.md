@@ -55,6 +55,7 @@ Backoff is `retry_base_seconds × 2^(n−1)`, capped at `retry_max_seconds`, wit
 - A heartbeat thread renews the leases this worker holds every `lease_seconds / 3`.
 - `recover()` at start-up puts back `checking` and `converting` originals whose lease has run out, has no owner (rows from before 0022), or belongs to this worker (the same container, restarted). Every `recover_seconds` the worker also puts back any expired lease, so a replaced container's work is picked up.
 - A live lease of another worker is never touched.
+- A converted original moves to `publishing` only while its worker still holds the lease. If the database was away for longer than `lease_seconds` and another worker put it back meanwhile, the converting worker doesn't publish it. It is converted again, and only the new lease publishes it.
 - On SIGTERM the worker stops between originals. Mid-conversion, Docker's SIGKILL follows. The lease then expires and the original is converted again from the start, as before.
 
 ## Order of work
@@ -76,7 +77,7 @@ All are `VELORAUG_MEDIA_*` environment variables in `media.env`, read by `Worker
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `WORKER_ID` | container host name | Lease owner |
+| `WORKER_ID` | container host name | Lease owner. The clean-up worker adds `-cleanup`, so it never shares the converting worker's name |
 | `LEASE_SECONDS` | 300 | 60–3600 |
 | `CONVERSION_ATTEMPTS` | 4 | Transient failures before `failed` |
 | `PUBLISH_ATTEMPTS` | 6 | Was 3, in memory |
