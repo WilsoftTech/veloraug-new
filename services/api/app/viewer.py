@@ -242,7 +242,7 @@ def get_edition(conn: psycopg.Connection, edition_id: UUID) -> EditionDetail | N
 
 
 # How many titles Home's hero shows.
-FEATURED_COUNT = 3
+FEATURED_COUNT = 6
 
 
 @dataclass(frozen=True)
