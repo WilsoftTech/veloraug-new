@@ -882,8 +882,9 @@ void main() {
         findsOneWidget,
       );
       expect(api.adminCalls, isNot(contains('POST /drafts')));
-      ScaffoldMessenger.of(tester.element(find.byType(NewDraftScreen)))
-          .hideCurrentSnackBar();
+      ScaffoldMessenger.of(
+        tester.element(find.byType(NewDraftScreen)),
+      ).hideCurrentSnackBar();
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Choose a published title'));
