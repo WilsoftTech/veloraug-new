@@ -204,6 +204,10 @@ class Policy:
     # Removals and publishes in a row before one conversion is let through,
     # so a large deletion can't stall the queue.
     cleanup_per_cycle: int = 5
+    # False for a clean-up worker: it removes and publishes, and never
+    # converts, so a deleted draft goes in a minute even while a long film
+    # converts. The converting worker still cleans up too, between films.
+    converts: bool = True
     # A file every media folder must hold, or nothing is touched. Its text
     # must be volume_id when that is set. None turns the check off.
     root_marker: str | None = None
@@ -1032,6 +1036,23 @@ class Worker:
                 {"id": original_id, "state": state, **fields},
             )
 
+    def _hand_to_publishing(self, original_id: uuid.UUID) -> bool:
+        """Moves a converted original to 'publishing', keeping its lease, but
+        only while this worker still holds that lease, as heartbeat() requires.
+        False when the lease was lost and the original put back."""
+        self._progress.pop(original_id, None)
+        with self.database.anonymous() as conn:
+            moved = conn.execute(
+                """
+                update public.media_originals
+                set state = 'publishing', updated_at = now(), progress_at = now(),
+                    progress = 0, attempts = 0, failure_code = null, reason = null
+                where id = %s and state = 'converting' and lease_owner = %s
+                """,
+                (original_id, self.policy.worker_id),
+            ).rowcount
+        return moved == 1
+
     def report(self, original_id: uuid.UUID, percent: int) -> None:
         """Writes how far converting or publishing has got, now and then.
         A failure to write it never stops the work."""
@@ -1315,7 +1336,18 @@ class Worker:
                 counts=True,
             )
         elapsed = self.clock() - started
-        self._set(original_id, "publishing", attempts=0, failure_code=None, reason=None)
+        if not self._hand_to_publishing(original_id):
+            # The lease ran out mid-conversion (the database was away longer
+            # than lease_seconds) and another worker put the original back.
+            # It is converted again, and only that new lease publishes it, so
+            # two workers never publish the same original. The output is left
+            # alone: the next conversion clears it.
+            self._active.discard(original_id)
+            logger.warning(
+                "original %s converted, but its lease was lost; not publishing",
+                original_id,
+            )
+            return "received"
         logger.info(
             "original %s converted in %.0f s, %.2f s per second of film",
             original_id,
@@ -1419,7 +1451,8 @@ class Worker:
         publishing a converted original, whose local files go once it is in
         R2. Only then is a new original claimed, and only one that fits the
         disk. After cleanup_per_cycle removals and publishes in a row, one
-        conversion is let through, so the queue keeps moving."""
+        conversion is let through, so the queue keeps moving. A clean-up
+        worker (Policy.converts False) never converts, so it has no limit."""
         problem = self.storage_problem()
         if problem is not None:
             logger.error("media folders not usable (%s); doing nothing", problem)
@@ -1429,9 +1462,9 @@ class Worker:
         self.sweep_finished_uploads()
         # Before claiming, so a deleted draft's upload is never converted.
         self.purge_deleted()
-        if (
-            self.publisher is not None
-            and self._cleanup_streak < self.policy.cleanup_per_cycle
+        converts = self.policy.converts
+        if self.publisher is not None and (
+            not converts or self._cleanup_streak < self.policy.cleanup_per_cycle
         ):
             original_id = self._take("removing")
             if original_id is not None:
@@ -1444,6 +1477,8 @@ class Worker:
                 self._cleanup_streak += 1
                 self.try_publish(original_id)
                 return True
+        if not converts:
+            return False
         self._cleanup_streak = 0
         original_id = self.claim()
         if original_id is not None:
@@ -1553,6 +1588,7 @@ class WorkerSettings(MediaSettings):
     output_ratio: float = Field(3.5, ge=1.0, le=20.0)
     conversion_reserve_bytes: int = Field(2 * 1024**3, ge=MIN_FREE_BYTES)
     cleanup_per_cycle: int = Field(5, ge=1, le=100)
+    converts: bool = True
     root_marker: str | None = Field(None, pattern=r"^\.[A-Za-z0-9._-]{1,64}$")
     volume_id: str | None = Field(None, max_length=100)
 
@@ -1567,11 +1603,17 @@ class WorkerSettings(MediaSettings):
             output_ratio=self.output_ratio,
             conversion_reserve_bytes=self.conversion_reserve_bytes,
             cleanup_per_cycle=self.cleanup_per_cycle,
+            converts=self.converts,
             root_marker=self.root_marker,
             volume_id=self.volume_id,
         )
-        if self.worker_id:
-            values["worker_id"] = self.worker_id[:100]
+        worker_id = self.worker_id or socket.gethostname()
+        if not self.converts:
+            # Both workers read media.env, so a WORKER_ID set there would name
+            # them alike, and the clean-up worker's recover() at start-up would
+            # put back the converting worker's live work as its own.
+            worker_id = f"{worker_id[:92]}-cleanup"
+        values["worker_id"] = worker_id[:100]
         return Policy(**values)
 
 
@@ -1589,7 +1631,15 @@ def main() -> None:
     if r2.configured:
         store = R2Store(r2)
         publisher = Publisher(database, store, settings.upload_dir, settings.output_dir)
-        logger.info("media worker started, publishing to R2 bucket %s", r2.bucket)
+        logger.info(
+            "media %s started, publishing to R2 bucket %s",
+            "worker" if settings.converts else "clean-up worker (never converts)",
+            r2.bucket,
+        )
+    elif not settings.converts:
+        logger.warning(
+            "media clean-up worker started without R2, so it has nothing to do"
+        )
     else:
         logger.info(
             "media worker started. R2 isn't set up, so converted originals wait "
@@ -1617,10 +1667,12 @@ def main() -> None:
     # loop cleanly. In the middle of one, Docker's SIGKILL follows; the lease
     # then runs out and the next worker puts the original back.
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    helpers = [
-        threading.Thread(target=worker.observe_capacity, args=(stop,), daemon=True),
-        threading.Thread(target=worker.keep_leases, args=(stop,), daemon=True),
-    ]
+    helpers = [threading.Thread(target=worker.keep_leases, args=(stop,), daemon=True)]
+    if settings.converts:
+        # The gauges once, from the converting worker, not twice.
+        helpers.append(
+            threading.Thread(target=worker.observe_capacity, args=(stop,), daemon=True)
+        )
     for helper in helpers:
         helper.start()
     try:

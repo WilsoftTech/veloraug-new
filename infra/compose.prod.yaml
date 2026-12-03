@@ -186,6 +186,35 @@ services:
     # Leaves one core's worth for the API while a film converts.
     cpus: 3
 
+  # Removes deleted drafts' files and publishes converted ones, and never
+  # converts. The worker above does one thing at a time, so without this a
+  # deletion waited behind a whole film's conversion. Both take work under a
+  # lease, so they never handle the same original. No converter socket.
+  media-cleanup:
+    image: veloraug-media-worker:prod
+    user: "1000:1000"
+    env_file:
+      - path: /opt/veloraug/env/media.env
+        required: true
+      - path: /opt/veloraug/env/r2.env
+        required: true
+    environment:
+      VELORAUG_MEDIA_CONVERTS: "false"
+    volumes:
+      - /opt/veloraug/uploads:/srv/uploads
+      - /opt/veloraug/output:/srv/output
+    depends_on:
+      media-worker:
+        condition: service_started
+    networks: [uploads]
+    restart: always
+    logging: *logging
+    # Removing and publishing wait on R2, not the CPU. Kept small so the API
+    # still has its core while a film converts and this publishes another.
+    cpus: 0.5
+    mem_limit: 1g
+    pids_limit: 128
+
   audit-exporter:
     profiles: [security-audit]
     image: veloraug-api:prod
