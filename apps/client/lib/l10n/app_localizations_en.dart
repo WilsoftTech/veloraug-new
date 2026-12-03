@@ -2297,6 +2297,94 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get clear => 'Clear';
+
+  @override
+  String get clearHistory => 'Clear history';
+
+  @override
+  String get clearHistoryTitle => 'Clear your watch history?';
+
+  @override
+  String get clearHistoryMessage =>
+      'Everything you watched, and where you stopped, is removed on all your devices. This can\'t be undone.';
+
+  @override
+  String get historyCleared => 'Watch history cleared.';
+
+  @override
+  String get clearNotifications => 'Clear all';
+
+  @override
+  String get clearNotificationsTitle => 'Clear your notifications?';
+
+  @override
+  String get clearNotificationsMessage =>
+      'They\'re removed from this list on all your devices. New ones still appear here.';
+
+  @override
+  String get notificationsCleared => 'Notifications cleared.';
+
+  @override
+  String get downloadHistoryTitle => 'Download history';
+
+  @override
+  String get downloadHistoryRowHelp =>
+      'What you downloaded, on all your devices';
+
+  @override
+  String get downloadHistoryIntro =>
+      'Movies and episodes you downloaded with a plan, on any of your devices, latest first.';
+
+  @override
+  String get downloadHistoryEmptyTitle => 'No downloads yet';
+
+  @override
+  String get downloadHistoryEmptyMessage =>
+      'Movies and episodes you download with a plan appear here.';
+
+  @override
+  String get downloadHistoryLoadFailed =>
+      'Couldn\'t load your download history';
+
+  @override
+  String downloadedOnDevice(String device, String when) {
+    return 'Downloaded on $device, $when';
+  }
+
+  @override
+  String downloadedAt(String when) {
+    return 'Downloaded $when';
+  }
+
+  @override
+  String get downloadNoLongerAvailable => 'No longer available to watch';
+
+  @override
+  String get clearDownloadHistory => 'Clear history';
+
+  @override
+  String get clearDownloadHistoryTitle => 'Clear your download history?';
+
+  @override
+  String get clearDownloadHistoryMessage =>
+      'The list is emptied on all your devices. Your downloaded files stay where they are, and they still count towards your plan\'s downloads.';
+
+  @override
+  String get downloadHistoryCleared => 'Download history cleared.';
+
+  @override
+  String get clearDownloadsList => 'Clear list';
+
+  @override
+  String get clearDownloadsListTitle =>
+      'Clear finished downloads from this list?';
+
+  @override
+  String get clearDownloadsListMessage =>
+      'Finished and failed downloads leave this list. Your files stay in Downloads/VeloraUG, and still play in any video player.';
+
+  @override
   String get markAllRead => 'Mark all as read';
 
   @override

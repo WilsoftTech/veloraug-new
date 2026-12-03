@@ -19,6 +19,7 @@ import 'package:veloraug/l10n/app_localizations_en.dart';
 import 'package:veloraug/notifications/push_status.dart';
 import 'package:veloraug/screens/account/account_pages.dart';
 import 'package:veloraug/screens/account/danger_zone_screen.dart';
+import 'package:veloraug/screens/account/download_history_screen.dart';
 import 'package:veloraug/screens/account/history_screen.dart';
 import 'package:veloraug/screens/account/notifications_screen.dart';
 import 'package:veloraug/screens/browse_screen.dart';
@@ -807,6 +808,154 @@ void main() {
     expect(find.text('Fast X'), findsOneWidget);
     expect(find.text(l.episodeHeading('Kabaka', 1, 2)), findsOneWidget);
     expect(find.text('Resume'), findsOneWidget);
+  });
+
+  group('clearing', () {
+    Map<String, Object?> watched() => {
+      'item_id': 'i1',
+      'edition': card('e1', title: 'Fast X'),
+      'season': null,
+      'episode': null,
+      'episode_title': null,
+      'last_watched_at': '2026-11-21T10:00:00Z',
+      'resume_seconds': null,
+    };
+
+    testWidgets('history is cleared only once confirmed', (tester) async {
+      final api = FakeApi()..history = [watched()];
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(tester, auth: auth, api: api, page: historyPage);
+      expect(find.text('Fast X'), findsOneWidget);
+
+      await tester.tap(find.text(l.clearHistory));
+      await tester.pumpAndSettle();
+      expect(find.text(l.clearHistoryTitle), findsOneWidget);
+      await tester.tap(find.text(l.cancel));
+      await tester.pumpAndSettle();
+      expect(api.cleared, isEmpty);
+
+      await tester.tap(find.text(l.clearHistory));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.clear));
+      await tester.pumpAndSettle();
+      expect(api.cleared, ['/api/v1/me/history']);
+      expect(find.text('Fast X'), findsNothing);
+      expect(find.text(l.historyEmptyTitle), findsOneWidget);
+      expect(find.text(l.historyCleared), findsOneWidget);
+    });
+
+    testWidgets('a failed clear keeps the history and says why', (
+      tester,
+    ) async {
+      final api = FakeApi()
+        ..history = [watched()]
+        ..clearStatus = 503;
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(tester, auth: auth, api: api, page: historyPage);
+
+      await tester.tap(find.text(l.clearHistory));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.clear));
+      await tester.pumpAndSettle();
+      expect(find.text('Fast X'), findsOneWidget);
+      expect(find.text(l.busy), findsOneWidget);
+    });
+
+    testWidgets('notifications are cleared', (tester) async {
+      final api = FakeApi()
+        ..inbox = {
+          'notifications': [
+            {
+              'id': 'device.removed:3c9e0d4f-1b2a-4c5d-8e6f-7a8b9c0d1e2f',
+              'kind': 'device_removed',
+              'at': '2026-11-20T10:00:00Z',
+              'read': true,
+              'plan_name': null,
+              'device_label': 'Kitchen laptop',
+            },
+          ],
+          'unread': 0,
+        };
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(tester, auth: auth, api: api, page: notificationsPage);
+
+      await tester.tap(find.text(l.clearNotifications));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.clear));
+      await tester.pumpAndSettle();
+      expect(api.cleared, ['/api/v1/me/notifications']);
+      expect(find.text(l.notificationsEmptyTitle), findsOneWidget);
+    });
+  });
+
+  group('download history', () {
+    Map<String, Object?> downloaded({
+      Map<String, Object?>? edition,
+      String? device = 'Phone',
+    }) => {
+      'id': 'd1',
+      'item_id': 'i1',
+      'edition': edition,
+      'file_title': 'Fast X - VJ Junior',
+      'season': null,
+      'episode': null,
+      'episode_title': null,
+      'device_label': device,
+      'downloaded_at': '2026-11-21T10:00:00Z',
+    };
+
+    testWidgets('lists what was downloaded, on which device', (tester) async {
+      final api = FakeApi()
+        ..downloadHistory = [
+          downloaded(edition: card('e1', title: 'Fast X')),
+          {
+            ...downloaded(device: null),
+            'id': 'd2',
+            'file_title': 'Old film - VJ Emmy',
+          },
+        ];
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(tester, auth: auth, api: api, page: downloadHistoryPage);
+
+      expect(find.text('Fast X'), findsOneWidget);
+      expect(find.textContaining('Downloaded on Phone'), findsOneWidget);
+      // No longer published: named by its file, and not opened.
+      expect(find.text('Old film - VJ Emmy'), findsOneWidget);
+      expect(find.text(l.downloadNoLongerAvailable), findsOneWidget);
+    });
+
+    testWidgets('is empty until something is downloaded', (tester) async {
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(
+        tester,
+        auth: auth,
+        api: FakeApi(),
+        page: downloadHistoryPage,
+      );
+      expect(find.text(l.downloadHistoryEmptyTitle), findsOneWidget);
+      expect(find.text(l.clearDownloadHistory), findsNothing);
+    });
+
+    testWidgets('is cleared only once confirmed', (tester) async {
+      final api = FakeApi()
+        ..downloadHistory = [downloaded(edition: card('e1', title: 'Fast X'))];
+      final auth = fakeAuth(signedIn: true);
+      await auth.restore();
+      await pumpPage(tester, auth: auth, api: api, page: downloadHistoryPage);
+
+      await tester.tap(find.text(l.clearDownloadHistory));
+      await tester.pumpAndSettle();
+      expect(find.text(l.clearDownloadHistoryMessage), findsOneWidget);
+      await tester.tap(find.text(l.clear));
+      await tester.pumpAndSettle();
+      expect(api.cleared, ['/api/v1/me/downloads']);
+      expect(find.text(l.downloadHistoryEmptyTitle), findsOneWidget);
+    });
   });
 
   test(

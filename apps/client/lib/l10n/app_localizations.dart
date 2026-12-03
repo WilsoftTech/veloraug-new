@@ -3814,6 +3814,156 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 unread} other{{count} unread}}'**
   String notificationsUnread(int count);
 
+  /// Confirms clearing a list, in a dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// Button on the watch history page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get clearHistory;
+
+  /// Dialog title before clearing the watch history.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your watch history?'**
+  String get clearHistoryTitle;
+
+  /// Dialog message before clearing the watch history.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you watched, and where you stopped, is removed on all your devices. This can\'t be undone.'**
+  String get clearHistoryMessage;
+
+  /// Shown once the watch history is cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch history cleared.'**
+  String get historyCleared;
+
+  /// Button in the notifications inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearNotifications;
+
+  /// Dialog title before clearing the notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your notifications?'**
+  String get clearNotificationsTitle;
+
+  /// Dialog message before clearing the notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'They\'re removed from this list on all your devices. New ones still appear here.'**
+  String get clearNotificationsMessage;
+
+  /// Shown once the notifications are cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications cleared.'**
+  String get notificationsCleared;
+
+  /// Page and row title: what the viewer downloaded on every device.
+  ///
+  /// In en, this message translates to:
+  /// **'Download history'**
+  String get downloadHistoryTitle;
+
+  /// Line under the Download history row in the account hub.
+  ///
+  /// In en, this message translates to:
+  /// **'What you downloaded, on all your devices'**
+  String get downloadHistoryRowHelp;
+
+  /// Download history page intro.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies and episodes you downloaded with a plan, on any of your devices, latest first.'**
+  String get downloadHistoryIntro;
+
+  /// Download history empty state title.
+  ///
+  /// In en, this message translates to:
+  /// **'No downloads yet'**
+  String get downloadHistoryEmptyTitle;
+
+  /// Download history empty state message.
+  ///
+  /// In en, this message translates to:
+  /// **'Movies and episodes you download with a plan appear here.'**
+  String get downloadHistoryEmptyMessage;
+
+  /// Download history error title.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load your download history'**
+  String get downloadHistoryLoadFailed;
+
+  /// When and where a title was downloaded, such as "Downloaded on Phone, 24 Nov 2026, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded on {device}, {when}'**
+  String downloadedOnDevice(String device, String when);
+
+  /// When a title was downloaded, such as "Downloaded 24 Nov 2026, 14:05".
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded {when}'**
+  String downloadedAt(String when);
+
+  /// A downloaded title that isn't published any more.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer available to watch'**
+  String get downloadNoLongerAvailable;
+
+  /// Button on the download history page.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get clearDownloadHistory;
+
+  /// Dialog title before clearing the download history.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear your download history?'**
+  String get clearDownloadHistoryTitle;
+
+  /// Dialog message before clearing the download history.
+  ///
+  /// In en, this message translates to:
+  /// **'The list is emptied on all your devices. Your downloaded files stay where they are, and they still count towards your plan\'s downloads.'**
+  String get clearDownloadHistoryMessage;
+
+  /// Shown once the download history is cleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Download history cleared.'**
+  String get downloadHistoryCleared;
+
+  /// Button on the phone's Downloads page: removes finished and failed downloads from the list.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear list'**
+  String get clearDownloadsList;
+
+  /// Dialog title before clearing the phone's Downloads list.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear finished downloads from this list?'**
+  String get clearDownloadsListTitle;
+
+  /// Dialog message before clearing the phone's Downloads list.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished and failed downloads leave this list. Your files stay in Downloads/VeloraUG, and still play in any video player.'**
+  String get clearDownloadsListMessage;
+
   /// Button in the notifications inbox.
   ///
   /// In en, this message translates to:

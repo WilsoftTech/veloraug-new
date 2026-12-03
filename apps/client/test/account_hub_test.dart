@@ -280,7 +280,20 @@ void main() {
         ..inbox = {'notifications': <Object>[], 'unread': 3}
         ..devices = [device(label: "Willis's Samsung Galaxy A54")]
         ..payments = [payment()]
-        ..history = [watched()];
+        ..history = [watched()]
+        ..downloadHistory = [
+          {
+            'id': 'dl1',
+            'item_id': 'i1',
+            'edition': card('e-i1', title: 'Fast and Furious: Tokyo Drift'),
+            'file_title': 'Fast and Furious Tokyo Drift - VJ Junior',
+            'season': null,
+            'episode': null,
+            'episode_title': null,
+            'device_label': "Willis's Samsung Galaxy A54",
+            'downloaded_at': '2026-11-21T10:00:00Z',
+          },
+        ];
 
       for (final (page, title) in [
         (null, null),
@@ -289,6 +302,7 @@ void main() {
         ('My devices', "Willis's Samsung Galaxy A54"),
         ('Watch List', null),
         ('Watch history', 'Fast and Furious: Tokyo Drift'),
+        ('Download history', 'Fast and Furious: Tokyo Drift'),
         ('Notifications', null),
         ('Profile', null),
         ('Settings', null),

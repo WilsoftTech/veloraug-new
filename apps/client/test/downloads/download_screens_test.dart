@@ -361,5 +361,58 @@ void main() {
       expect(find.text('No downloads yet'), findsOneWidget);
       downloads.dispose();
     });
+
+    testWidgets('clearing the list keeps a finished file on the phone', (
+      tester,
+    ) async {
+      final downloads = await withOne(
+        tester,
+        const FileStatus(state: FileState.done, total: 1000),
+      );
+      await pumpApp(tester, catalogue(), signedIn: true, downloads: downloads);
+      await goTo(tester, 'Downloads');
+
+      await tester.tap(find.text('Clear list'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fast X'), findsOneWidget);
+
+      await tester.tap(find.text('Clear list'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No downloads yet'), findsOneWidget);
+      // The file is the viewer's: only the list changed.
+      expect(target.removed, isEmpty);
+      downloads.dispose();
+    });
+
+    testWidgets('clearing the list removes a failed download and its file', (
+      tester,
+    ) async {
+      final downloads = await withOne(
+        tester,
+        const FileStatus(state: FileState.failed, noRoom: true),
+      );
+      await tester.runAsync(downloads.clearFinished);
+      expect(downloads.downloads, isEmpty);
+      expect(target.removed, ['1']);
+      downloads.dispose();
+    });
+
+    testWidgets('a running download stays, with no Clear list', (tester) async {
+      final downloads = await withOne(
+        tester,
+        const FileStatus(state: FileState.running, bytes: 300, total: 1000),
+      );
+      await pumpApp(tester, catalogue(), signedIn: true, downloads: downloads);
+      await goTo(tester, 'Downloads');
+      expect(find.text('Clear list'), findsNothing);
+      await tester.runAsync(downloads.clearFinished);
+      expect(downloads.downloads, hasLength(1));
+      downloads.dispose();
+    });
   });
 }

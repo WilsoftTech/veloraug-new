@@ -18,6 +18,7 @@ import '../widgets/startup_gate.dart';
 import '../widgets/velora_button.dart';
 import 'account/account_pages.dart';
 import 'account/danger_zone_screen.dart';
+import 'account/download_history_screen.dart';
 import 'account/history_screen.dart';
 import 'account/notifications_screen.dart';
 import 'account/settings_screen.dart';
@@ -150,6 +151,13 @@ class _AccountScreenState extends State<AccountScreen> {
                   onTap: () => DownloadsScreen.open(context),
                 ),
               if (signedIn && hasPlayback) ...[
+                AccountRow(
+                  key: const ValueKey('row-download-history'),
+                  icon: Icons.download_done_outlined,
+                  title: l.downloadHistoryTitle,
+                  subtitle: l.downloadHistoryRowHelp,
+                  onTap: () => _open(downloadHistoryPage),
+                ),
                 AccountRow(
                   icon: Icons.bookmark_border,
                   title: l.watchListTitle,

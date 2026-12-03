@@ -67,6 +67,40 @@ class HistoryEntry {
   bool get isEpisode => season != null && episode != null;
 }
 
+/// One movie or episode the viewer downloaded on a paid plan, on any of
+/// their devices, from their account.
+class DownloadRecord {
+  const DownloadRecord({
+    required this.id,
+    required this.itemId,
+    required this.fileTitle,
+    required this.downloadedAt,
+    this.edition,
+    this.season,
+    this.episode,
+    this.episodeTitle,
+    this.deviceLabel,
+  });
+
+  final String id;
+  final String itemId;
+
+  /// Null when the title isn't published any more: [fileTitle] names it.
+  final EditionCard? edition;
+
+  /// The file's name, such as "Fast X - VJ Junior".
+  final String fileTitle;
+  final int? season;
+  final int? episode;
+  final String? episodeTitle;
+
+  /// The device it was downloaded on, as the viewer named it.
+  final String? deviceLabel;
+  final DateTime downloadedAt;
+
+  bool get isEpisode => season != null && episode != null;
+}
+
 enum NotificationKind {
   paymentCompleted,
   paymentRefunded,
@@ -299,6 +333,50 @@ class AccountApi {
     return entries;
   }
 
+  /// Deletes the watch history, with where the viewer got to in each.
+  Future<void> clearHistory() => _send('DELETE', '/api/v1/me/history');
+
+  /// What the viewer downloaded on a paid plan, on every device, latest
+  /// first.
+  Future<List<DownloadRecord>> downloadHistory() async {
+    final rows = (await _send('GET', '/api/v1/me/downloads')).json;
+    if (rows is! List<Object?>) _bad();
+    return [
+      for (final row in rows)
+        if (row case {
+          'id': final String id,
+          'item_id': final String itemId,
+          'file_title': final String fileTitle,
+          'downloaded_at': final String at,
+        })
+          DownloadRecord(
+            id: id,
+            itemId: itemId,
+            fileTitle: fileTitle,
+            downloadedAt: (DateTime.tryParse(at) ?? _bad()).toUtc(),
+            edition: switch (row['edition']) {
+              final Object edition => _savedCard(edition),
+              null => null,
+            },
+            season: row['season'] is int ? row['season'] as int : null,
+            episode: row['episode'] is int ? row['episode'] as int : null,
+            episodeTitle: row['episode_title'] is String
+                ? row['episode_title'] as String
+                : null,
+            deviceLabel: row['device_label'] is String
+                ? row['device_label'] as String
+                : null,
+          )
+        else
+          _bad(),
+    ];
+  }
+
+  /// Clears the download history. The plan's download allowance still
+  /// counts what was downloaded.
+  Future<void> clearDownloadHistory() =>
+      _send('DELETE', '/api/v1/me/downloads');
+
   /// Saves where the player got to. Quiet: a failure is ignored, and the
   /// next save or the next grant carries on.
   Future<void> savePosition(
@@ -396,6 +474,10 @@ class AccountApi {
       body: ids.isEmpty ? {'all': true} : {'ids': ids},
     );
   }
+
+  /// Clears the inbox: only later notifications are shown.
+  Future<void> clearNotifications() =>
+      _send('DELETE', '/api/v1/me/notifications');
 
   Future<DeletionStatus> deletionStatus() async {
     final answer = await _send('GET', '/api/v1/me/deletion');

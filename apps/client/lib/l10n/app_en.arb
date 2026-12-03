@@ -1690,6 +1690,119 @@
       }
     }
   },
+  "clear": "Clear",
+  "@clear": {
+    "description": "Confirms clearing a list, in a dialog."
+  },
+  "clearHistory": "Clear history",
+  "@clearHistory": {
+    "description": "Button on the watch history page."
+  },
+  "clearHistoryTitle": "Clear your watch history?",
+  "@clearHistoryTitle": {
+    "description": "Dialog title before clearing the watch history."
+  },
+  "clearHistoryMessage": "Everything you watched, and where you stopped, is removed on all your devices. This can't be undone.",
+  "@clearHistoryMessage": {
+    "description": "Dialog message before clearing the watch history."
+  },
+  "historyCleared": "Watch history cleared.",
+  "@historyCleared": {
+    "description": "Shown once the watch history is cleared."
+  },
+  "clearNotifications": "Clear all",
+  "@clearNotifications": {
+    "description": "Button in the notifications inbox."
+  },
+  "clearNotificationsTitle": "Clear your notifications?",
+  "@clearNotificationsTitle": {
+    "description": "Dialog title before clearing the notifications."
+  },
+  "clearNotificationsMessage": "They're removed from this list on all your devices. New ones still appear here.",
+  "@clearNotificationsMessage": {
+    "description": "Dialog message before clearing the notifications."
+  },
+  "notificationsCleared": "Notifications cleared.",
+  "@notificationsCleared": {
+    "description": "Shown once the notifications are cleared."
+  },
+  "downloadHistoryTitle": "Download history",
+  "@downloadHistoryTitle": {
+    "description": "Page and row title: what the viewer downloaded on every device."
+  },
+  "downloadHistoryRowHelp": "What you downloaded, on all your devices",
+  "@downloadHistoryRowHelp": {
+    "description": "Line under the Download history row in the account hub."
+  },
+  "downloadHistoryIntro": "Movies and episodes you downloaded with a plan, on any of your devices, latest first.",
+  "@downloadHistoryIntro": {
+    "description": "Download history page intro."
+  },
+  "downloadHistoryEmptyTitle": "No downloads yet",
+  "@downloadHistoryEmptyTitle": {
+    "description": "Download history empty state title."
+  },
+  "downloadHistoryEmptyMessage": "Movies and episodes you download with a plan appear here.",
+  "@downloadHistoryEmptyMessage": {
+    "description": "Download history empty state message."
+  },
+  "downloadHistoryLoadFailed": "Couldn't load your download history",
+  "@downloadHistoryLoadFailed": {
+    "description": "Download history error title."
+  },
+  "downloadedOnDevice": "Downloaded on {device}, {when}",
+  "@downloadedOnDevice": {
+    "description": "When and where a title was downloaded, such as \"Downloaded on Phone, 24 Nov 2026, 14:05\".",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadedAt": "Downloaded {when}",
+  "@downloadedAt": {
+    "description": "When a title was downloaded, such as \"Downloaded 24 Nov 2026, 14:05\".",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadNoLongerAvailable": "No longer available to watch",
+  "@downloadNoLongerAvailable": {
+    "description": "A downloaded title that isn't published any more."
+  },
+  "clearDownloadHistory": "Clear history",
+  "@clearDownloadHistory": {
+    "description": "Button on the download history page."
+  },
+  "clearDownloadHistoryTitle": "Clear your download history?",
+  "@clearDownloadHistoryTitle": {
+    "description": "Dialog title before clearing the download history."
+  },
+  "clearDownloadHistoryMessage": "The list is emptied on all your devices. Your downloaded files stay where they are, and they still count towards your plan's downloads.",
+  "@clearDownloadHistoryMessage": {
+    "description": "Dialog message before clearing the download history."
+  },
+  "downloadHistoryCleared": "Download history cleared.",
+  "@downloadHistoryCleared": {
+    "description": "Shown once the download history is cleared."
+  },
+  "clearDownloadsList": "Clear list",
+  "@clearDownloadsList": {
+    "description": "Button on the phone's Downloads page: removes finished and failed downloads from the list."
+  },
+  "clearDownloadsListTitle": "Clear finished downloads from this list?",
+  "@clearDownloadsListTitle": {
+    "description": "Dialog title before clearing the phone's Downloads list."
+  },
+  "clearDownloadsListMessage": "Finished and failed downloads leave this list. Your files stay in Downloads/VeloraUG, and still play in any video player.",
+  "@clearDownloadsListMessage": {
+    "description": "Dialog message before clearing the phone's Downloads list."
+  },
   "markAllRead": "Mark all as read",
   "@markAllRead": {
     "description": "Button in the notifications inbox."

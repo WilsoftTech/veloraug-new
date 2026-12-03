@@ -9,6 +9,7 @@ import '../widgets/loading_placeholder.dart';
 import '../widgets/screen_body.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/velora_button.dart';
+import 'account/account_pages.dart' show confirmClear;
 
 /// The downloads started on this phone: their progress, and Open once
 /// done. Android saves them to Downloads/VeloraUG, where they stay, theirs
@@ -69,6 +70,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     }
     final all = downloads.downloads;
     final used = downloads.usedBytes;
+    final clearable = all.any(
+      (d) => d.state == FileState.done || d.state == FileState.failed,
+    );
     return ScreenBody(
       heading: l.downloads,
       intro: l.downloadsFolderNote,
@@ -84,6 +88,23 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             icon: Icons.download_for_offline_outlined,
             title: l.downloadsEmptyTitle,
             message: l.downloadsEmptyMessage,
+          ),
+        if (clearable)
+          Align(
+            alignment: Alignment.centerRight,
+            child: VeloraButton(
+              label: l.clearDownloadsList,
+              icon: Icons.delete_sweep_outlined,
+              variant: VeloraButtonVariant.tertiary,
+              onPressed: () async {
+                final yes = await confirmClear(
+                  context,
+                  title: l.clearDownloadsListTitle,
+                  message: l.clearDownloadsListMessage,
+                );
+                if (yes) await downloads.clearFinished();
+              },
+            ),
           ),
         for (final (title, group) in [
           (l.downloadsInProgress, all.where(_inProgress).toList()),
