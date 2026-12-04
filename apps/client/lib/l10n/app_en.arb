@@ -1291,7 +1291,7 @@
     }
   },
   "paymentRefundedNotice": "Marked refunded. Its pass has ended.",
-  "adminRemoveDeviceMessage": "{device} stops playing within a minute. The account holder can register it again.",
+  "adminRemoveDeviceMessage": "{device} stops playing within a minute and its downloads are reset. The account holder can register it again, as a new device.",
   "@adminRemoveDeviceMessage": {
     "placeholders": {
       "device": {
@@ -3265,6 +3265,26 @@
   "passQueued": "Still to come",
   "passOver": "Over",
   "passEndedEarly": "Ended early",
+  "revokePass": "Revoke",
+  "revokePassTitle": "Revoke this pass?",
+  "revokePaidMessage": "{plan} ends now and what it plays stops. Its downloads are reset and any pass after it starts now. The payment stays recorded: mark it refunded separately if the money goes back. This can't be undone.",
+  "@revokePaidMessage": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "revokeGivenMessage": "{plan} ends now and what it plays stops. Any pass after it starts now. This can't be undone.",
+  "@revokeGivenMessage": {
+    "placeholders": {
+      "plan": {
+        "type": "String"
+      }
+    }
+  },
+  "passRevokedDone": "Pass revoked.",
+  "freeDaysRevoked": "Revoked",
   "freeDaysTitle": "Free days given",
   "freeDaysNone": "None.",
   "freeDaysLine": "{days, plural, =1{1 day of {plan}} other{{days} days of {plan}}}",

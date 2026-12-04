@@ -1959,7 +1959,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String adminRemoveDeviceMessage(String device) {
-    return '$device stops playing within a minute. The account holder can register it again.';
+    return '$device stops playing within a minute and its downloads are reset. The account holder can register it again, as a new device.';
   }
 
   @override
@@ -4226,6 +4226,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passEndedEarly => 'Ended early';
+
+  @override
+  String get revokePass => 'Revoke';
+
+  @override
+  String get revokePassTitle => 'Revoke this pass?';
+
+  @override
+  String revokePaidMessage(String plan) {
+    return '$plan ends now and what it plays stops. Its downloads are reset and any pass after it starts now. The payment stays recorded: mark it refunded separately if the money goes back. This can\'t be undone.';
+  }
+
+  @override
+  String revokeGivenMessage(String plan) {
+    return '$plan ends now and what it plays stops. Any pass after it starts now. This can\'t be undone.';
+  }
+
+  @override
+  String get passRevokedDone => 'Pass revoked.';
+
+  @override
+  String get freeDaysRevoked => 'Revoked';
 
   @override
   String get freeDaysTitle => 'Free days given';

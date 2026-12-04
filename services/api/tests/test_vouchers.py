@@ -381,7 +381,16 @@ def test_a_redeemed_voucher_cant_be_revoked(world):
     refused = api.post(f"{VOUCHERS}/{voucher['id']}/revoke", headers=as_user(admin))
 
     assert refused.status_code == 409
+    assert "revoke its pass" in refused.json()["detail"]
     assert my_pass(api, user)["current"]["kind"] == "gift"
+
+    # Its pass is what an admin revokes instead.
+    billing = f"/api/v1/admin/billing/users/{user}"
+    (gift,) = api.get(billing, headers=as_user(admin)).json()["passes"]
+    revoked = api.post(f"{billing}/passes/{gift['id']}/revoke", headers=as_user(admin))
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["source"] == "gift"
+    assert my_pass(api, user)["current"] is None
 
 
 @needs_database

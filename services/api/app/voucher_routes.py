@@ -273,7 +273,11 @@ def revoke_voucher(
         before = _one(conn, voucher_id)
         if not vouchers.revoke(conn, voucher_id, user.user_id):
             raise HTTPException(
-                status.HTTP_409_CONFLICT, f"This voucher is {before.state}."
+                status.HTTP_409_CONFLICT,
+                "This voucher was redeemed: revoke its pass in the account's "
+                "Passes instead."
+                if before.state == "redeemed"
+                else f"This voucher is {before.state}.",
             )
         return _one(conn, voucher_id)
 

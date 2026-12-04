@@ -741,13 +741,55 @@ def remove_device(
     user_id: UUID, device_id: UUID, user: AdminUser, db: EditorDatabase
 ) -> Response:
     """Removes one of an account's devices, for example at the account
-    holder's request. What it was playing stops within a minute."""
+    holder's request. What it was playing stops within a minute, and the
+    download places it held are freed: a device that replaces it starts
+    clean."""
     with db.as_user(user.user_id) as conn:
         removed = devices.revoke(conn, user_id, device_id, _now(), by="admin")
+        if removed:
+            downloads.reset_device(conn, user_id, device_id, user.user_id)
     if not removed:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There's no such device.")
     audit.event("admin.device_removed", admin_id=user.user_id, device_id=device_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+class RevokedPass(BaseModel):
+    pass_id: UUID
+    # paid, free_days or gift.
+    source: str
+
+
+@router.post(
+    "/users/{user_id}/passes/{pass_id}/revoke",
+    responses={
+        404: {"description": "No such pass of this account."},
+        409: {"description": "Revoked or over already."},
+    },
+)
+def revoke_pass(
+    user_id: UUID, pass_id: UUID, user: AdminUser, db: EditorDatabase
+) -> RevokedPass:
+    """Ends one of an account's passes now: bought, free days or a redeemed
+    gift, running or still to come. What it was playing stops, its
+    downloads' places are freed, and the passes queued behind it move up.
+    A payment stays completed: mark it refunded separately if the money
+    went back. It can't be undone."""
+    with db.as_user(user.user_id) as conn:
+        try:
+            source = passes.revoke(conn, user_id, pass_id, user.user_id, _now())
+        except LookupError:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "There's no such pass on this account."
+            ) from None
+        except passes.NotRevocable as error:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "This pass was revoked already."
+                if str(error) == "revoked"
+                else "This pass is over already.",
+            ) from None
+    return RevokedPass(pass_id=pass_id, source=source)
 
 
 @router.get("/plan-changes")
