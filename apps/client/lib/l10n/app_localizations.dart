@@ -3253,7 +3253,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminRemoveDeviceMessage.
   ///
   /// In en, this message translates to:
-  /// **'{device} stops playing within a minute. The account holder can register it again.'**
+  /// **'{device} stops playing within a minute and its downloads are reset. The account holder can register it again, as a new device.'**
   String adminRemoveDeviceMessage(String device);
 
   /// No description provided for @priceHistory.
@@ -6669,6 +6669,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ended early'**
   String get passEndedEarly;
+
+  /// No description provided for @revokePass.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get revokePass;
+
+  /// No description provided for @revokePassTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke this pass?'**
+  String get revokePassTitle;
+
+  /// No description provided for @revokePaidMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{plan} ends now and what it plays stops. Its downloads are reset and any pass after it starts now. The payment stays recorded: mark it refunded separately if the money goes back. This can\'t be undone.'**
+  String revokePaidMessage(String plan);
+
+  /// No description provided for @revokeGivenMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{plan} ends now and what it plays stops. Any pass after it starts now. This can\'t be undone.'**
+  String revokeGivenMessage(String plan);
+
+  /// No description provided for @passRevokedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass revoked.'**
+  String get passRevokedDone;
+
+  /// No description provided for @freeDaysRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked'**
+  String get freeDaysRevoked;
 
   /// No description provided for @freeDaysTitle.
   ///

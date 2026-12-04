@@ -16,7 +16,8 @@ import 'payment_sheet.dart';
 import 'vouchers_admin.dart';
 
 /// One account's billing: their passes, payments, free days and devices.
-/// Admins give free days here, and remove devices.
+/// Admins give free days here, revoke passes (bought, free days or gifts),
+/// and remove devices. Whatever is revoked is reset with it.
 class AccountBillingScreen extends StatefulWidget {
   const AccountBillingScreen({super.key, required this.userId, this.contact});
 
@@ -114,6 +115,28 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
       context,
       (api) => api.resetDownload(widget.userId, download.id),
       done: l.downloadResetDone,
+    );
+    await _load();
+  }
+
+  Future<void> _revoke(AdminPass pass) async {
+    final l = context.l10n;
+    if (!await confirm(
+      context,
+      title: l.revokePassTitle,
+      message: pass.paymentId != null
+          ? l.revokePaidMessage(pass.planName)
+          : l.revokeGivenMessage(pass.planName),
+      action: l.revokePass,
+      danger: true,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await runAdmin(
+      context,
+      (api) => api.revokePass(widget.userId, pass.id),
+      done: l.passRevokedDone,
     );
     await _load();
   }
@@ -226,21 +249,33 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
                     if (!pass.canDownload) l.watchOnlyFact,
                   ].join(' · '),
                 ),
-                trailing: StatusBadge(
-                  label: pass.revokedAt != null
-                      ? l.passEndedEarly
-                      : pass.endsAt.isBefore(now)
-                      ? l.passOver
-                      : pass.startsAt.isAfter(now)
-                      ? l.passQueued
-                      : l.passRunning,
-                  tone: pass.revokedAt != null
-                      ? StatusTone.danger
-                      : pass.endsAt.isBefore(now)
-                      ? StatusTone.neutral
-                      : pass.startsAt.isAfter(now)
-                      ? StatusTone.info
-                      : StatusTone.success,
+                trailing: Wrap(
+                  spacing: VeloraSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StatusBadge(
+                      label: pass.revokedAt != null
+                          ? l.passEndedEarly
+                          : pass.endsAt.isBefore(now)
+                          ? l.passOver
+                          : pass.startsAt.isAfter(now)
+                          ? l.passQueued
+                          : l.passRunning,
+                      tone: pass.revokedAt != null
+                          ? StatusTone.danger
+                          : pass.endsAt.isBefore(now)
+                          ? StatusTone.neutral
+                          : pass.startsAt.isAfter(now)
+                          ? StatusTone.info
+                          : StatusTone.success,
+                    ),
+                    if (pass.revokedAt == null && pass.endsAt.isAfter(now))
+                      TextButton(
+                        key: ValueKey('revoke-pass-${pass.id}'),
+                        onPressed: () => _revoke(pass),
+                        child: Text(l.revokePass),
+                      ),
+                  ],
                 ),
               ),
           ],
@@ -260,6 +295,15 @@ class _AccountBillingScreenState extends State<AccountBillingScreen> {
                     if (grant.grantedByEmail case final by?) l.givenBy(by),
                   ].join(' · '),
                 ),
+                trailing:
+                    account.passes.any(
+                      (p) => p.grantId == grant.id && p.revokedAt != null,
+                    )
+                    ? StatusBadge(
+                        label: l.freeDaysRevoked,
+                        tone: StatusTone.danger,
+                      )
+                    : null,
               ),
           ],
         ),

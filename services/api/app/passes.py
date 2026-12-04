@@ -20,6 +20,7 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 import psycopg
@@ -752,6 +753,73 @@ def refund(
         amount_ugx=payment.amount_ugx,
     )
     return Payment(*row)
+
+
+class NotRevocable(Exception):
+    """A pass already revoked, or already over: 'revoked' or 'over'."""
+
+
+# What a pass came from, for the admin's words and the audit log.
+PassSource = Literal["paid", "free_days", "gift"]
+
+
+def revoke(
+    conn: psycopg.Connection,
+    user_id: UUID,
+    pass_id: UUID,
+    admin_id: UUID,
+    now: datetime,
+) -> PassSource:
+    """An admin ends one of an account's passes now, running or still to
+    come: a payment's, free days or a redeemed gift. Everything it gave is
+    reset with it: what it was playing stops, its downloads' places are
+    freed (pending or done), and the passes queued behind it move up, so no
+    gap is left. A payment stays as it was: refunding is its own step.
+    Raises LookupError for no such pass of the account, NotRevocable if
+    it's revoked or over already."""
+    _lock_passes(conn, user_id)
+    row = conn.execute(
+        """
+        select payment_id, grant_id, revoked_at, ends_at from public.passes
+        where id = %s and user_id = %s
+        """,
+        (pass_id, user_id),
+    ).fetchone()
+    if row is None:
+        raise LookupError(pass_id)
+    payment_id, grant_id, revoked_at, ends_at = row
+    if revoked_at is not None:
+        raise NotRevocable("revoked")
+    if ends_at <= now:
+        raise NotRevocable("over")
+    conn.execute(
+        "update public.passes set revoked_at = %s where id = %s", (now, pass_id)
+    )
+    _end_sessions_of_passes(conn, [pass_id], now)
+    (freed,) = conn.execute(
+        """
+        with freed as (
+          update public.download_claims
+          set state = 'reset', reset_at = %s, reset_by = %s
+          where pass_id = %s and state in ('pending', 'completed')
+          returning 1
+        )
+        select count(*) from freed
+        """,
+        (now, admin_id, pass_id),
+    ).fetchone()
+    _reschedule(conn, user_id, now)
+    source: PassSource = "paid" if payment_id else "free_days" if grant_id else "gift"
+    logger.info("admin %s revoked pass %s (%s)", admin_id, pass_id, source)
+    audit.event(
+        "admin.pass_revoked",
+        admin_id=admin_id,
+        user_id=user_id,
+        pass_id=pass_id,
+        reason=source,
+        count=freed,
+    )
+    return source
 
 
 # --- Asking Pesapal ----------------------------------------------------------

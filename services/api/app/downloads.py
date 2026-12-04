@@ -178,3 +178,29 @@ def reset(conn: psycopg.Connection, user_id: UUID, claim_id: UUID, admin_id: UUI
     if row:
         audit.event("admin.download_reset", admin_id=admin_id, user_id=user_id, count=1)
     return row is not None
+
+
+def reset_device(
+    conn: psycopg.Connection, user_id: UUID, device_id: UUID, admin_id: UUID
+) -> int:
+    """Frees every place a removed device held, pending or done, on any of
+    the account's passes: a device an admin removes leaves nothing behind.
+    How many it freed."""
+    (freed,) = conn.execute(
+        """
+        with freed as (
+          update public.download_claims
+          set state = 'reset', reset_at = now(), reset_by = %s
+          where user_id = %s and device_id = %s
+            and state in ('pending', 'completed')
+          returning 1
+        )
+        select count(*) from freed
+        """,
+        (admin_id, user_id, device_id),
+    ).fetchone()
+    if freed:
+        audit.event(
+            "admin.download_reset", admin_id=admin_id, user_id=user_id, count=freed
+        )
+    return freed

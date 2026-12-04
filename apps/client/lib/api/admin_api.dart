@@ -2069,6 +2069,16 @@ class AdminApi {
     ];
   }
 
+  /// Ends one of an account's passes now: bought, free days or a gift.
+  /// What it plays stops, its downloads' places are freed, and the passes
+  /// queued behind it move up. A payment stays completed.
+  Future<void> revokePass(String userId, String passId) async {
+    await _send(
+      'POST',
+      '/billing/users/${_id(userId)}/passes/${_id(passId)}/revoke',
+    );
+  }
+
   Future<void> removeDeviceOf(String userId, String deviceId) async {
     await _send(
       'DELETE',

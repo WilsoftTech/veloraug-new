@@ -783,6 +783,88 @@ void main() {
     );
   });
 
+  testWidgets("an account's free days are revoked once confirmed", (
+    tester,
+  ) async {
+    final (api, _) = billingApi(
+      subscribers: [
+        {
+          'user_id': 'u2',
+          'plan_id': 'velora_duo',
+          'plan_name': 'Velora Duo',
+          'starts_at': '2026-11-20T10:00:00Z',
+          'ends_at': '2099-12-20T10:00:00Z',
+          'max_devices': 1,
+          'active_devices': 1,
+          'contact': 'v***@example.com',
+        },
+      ],
+    );
+    String? revokedAt;
+    final revoked = <String>[];
+    api.admin['GET /billing/users/u2'] = (_) => json({
+      'user_id': 'u2',
+      'passes': [
+        {
+          'id': 'pass-g',
+          'payment_id': null,
+          'plan_id': 'velora_duo',
+          'plan_name': 'Velora Duo',
+          'starts_at': '2026-11-20T10:00:00Z',
+          'ends_at': '2099-12-20T10:00:00Z',
+          'max_devices': 1,
+          'max_streams': 1,
+          'revoked_at': revokedAt,
+          'grant_id': 'g1',
+          'can_download': false,
+        },
+      ],
+      'payments': [],
+      'grants': [
+        {
+          'id': 'g1',
+          'plan_id': 'velora_duo',
+          'plan_name': 'Velora Duo',
+          'days': 5,
+          'reason': 'Sorry for the outage',
+          'granted_by': 'a1',
+          'granted_by_email': 'boss@example.com',
+          'created_at': '2026-11-20T10:00:00Z',
+        },
+      ],
+      'devices': [],
+      'live_sessions': [],
+    });
+    api.admin['POST /billing/users/u2/passes/pass-g/revoke'] = (_) {
+      revoked.add('pass-g');
+      revokedAt = '2026-12-04T10:00:00Z';
+      return json({'pass_id': 'pass-g', 'source': 'free_days'});
+    };
+    await openSubscriptions(tester, api);
+    await tester.ensureVisible(find.byKey(const ValueKey('subscriber-u2')));
+    await tester.tap(find.byKey(const ValueKey('subscriber-u2')));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('revoke-pass-pass-g'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Revoke this pass?'), findsOneWidget);
+    expect(find.textContaining('Velora Duo ends now'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Revoke'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(revoked, ['pass-g']);
+    expect(find.text('Ended early'), findsOneWidget);
+    expect(find.text('Revoked'), findsOneWidget);
+    expect(find.byKey(const ValueKey('revoke-pass-pass-g')), findsNothing);
+  });
+
   testWidgets('fits a narrow phone with large text', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
