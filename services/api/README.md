@@ -83,6 +83,7 @@ The password is for that container only, which only this computer can reach. Por
 | `app/images.py` | Image addresses: TMDB's, or the media gateway's for uploaded posters and VJ photos |
 | `app/tmdb.py` | Fetches a movie's details from TMDB, with the read access token |
 | `app/config.py` | The typed settings |
+| `app/embeddings.py` | AI search's embedding providers: OpenAI's, and a free mock for tests. See [docs/ai-search/](../../docs/ai-search/) |
 | `app/media_hooks.py` | A separate app: the upload hooks tusd calls, as `veloraug_media`. See [uploads](#uploads) |
 | `app/upload_keys.py` | How upload keys are made and hashed |
 | `app/media_worker.py` | A separate program: checks uploads and converts them to HLS. See [convert uploads](#convert-uploads) |
@@ -105,7 +106,7 @@ An **application factory** is a function that builds the app when called. It let
 
 ## Settings
 
-Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_READ_ACCESS_TOKEN`, `VELORAUG_PLAYBACK_SIGNING_KEY` and the two Pesapal keys are secret. The defaults suit local development, without sign-in or a database.
+Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_READ_ACCESS_TOKEN`, `VELORAUG_PLAYBACK_SIGNING_KEY`, the two Pesapal keys, the Resend key and `VELORAUG_OPENAI_API_KEY` are secret. The defaults suit local development, without sign-in or a database.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
@@ -124,6 +125,20 @@ Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_REA
 | `VELORAUG_PESAPAL_ENVIRONMENT` | `sandbox` | `sandbox` or `live` |
 | `VELORAUG_PESAPAL_IPN_ID` | None | The notification address's ID, from `register-ipn`. Needs the keys |
 | `VELORAUG_PUBLIC_API_URL` | None | This API's own address, where Pesapal sends viewers back. Without it and the three above, buying a pass answers `503` |
+| `VELORAUG_SEMANTIC_SEARCH_ENABLED` | `false` | AI search. Off: search works as before and nothing is sent to OpenAI. See [docs/ai-search/](../../docs/ai-search/) |
+| `VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED` | `false` | Builds the catalogue's embeddings, so they exist before search uses them |
+| `VELORAUG_SEMANTIC_SEARCH_MODE` | `hybrid` | `lexical`, `semantic` or `hybrid` |
+| `VELORAUG_SEMANTIC_SEARCH_MIN_LENGTH` | `4` | Shorter queries are searched by title and VJ name only |
+| `VELORAUG_SEMANTIC_SEARCH_CACHE_SIZE` | `2000` | Query embeddings kept in memory. `0` turns the cache off |
+| `VELORAUG_OPENAI_API_KEY` | None | **Secret.** Needed when either switch above is on. A project key limited to embeddings |
+| `VELORAUG_OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | The embedding model |
+| `VELORAUG_OPENAI_EMBEDDING_DIMENSIONS` | `1536` | Vector length. At most 1,536 for the small model |
+| `VELORAUG_EMBEDDING_BATCH_SIZE` | `32` | Catalogue texts per request |
+| `VELORAUG_EMBEDDING_QUERY_TIMEOUT_SECONDS` | `1.5` | How long a search waits for its embedding, once, before plain search |
+| `VELORAUG_EMBEDDING_INDEX_TIMEOUT_SECONDS` | `10` | How long each indexing request may take |
+| `VELORAUG_EMBEDDING_MAX_RETRIES` | `2` | Retries for indexing requests. Searches never retry |
+| `VELORAUG_AI_DAILY_BUDGET_USD`, `VELORAUG_AI_MONTHLY_BUDGET_USD` | `0.25`, `5.00` | Hard limits on OpenAI spending. The daily one can't be more than the monthly one |
+| `VELORAUG_OPENAI_PRICE_PER_MTOK_USD` | `0.02` | The price the app counts with, in USD per million tokens. Change it if OpenAI's price changes |
 
 The three sign-in settings go together: set all three or none. Without them, or without the database, `/api/v1/me` answers `503`. The two playback settings go together too, and without them granting playback answers `503`. Their values for the development branch are in your Git-ignored `services/api/.env`, which Docker Compose passes to the container.
 
@@ -536,7 +551,7 @@ The pinned files list every package at an exact version, so each install gets th
 cd C:\Users\Wilsoft\veloraug\services\api
 Remove-Item -Recurse -Force .venv
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install fastapi httpx2 "psycopg[binary,pool]" pydantic-settings "PyJWT[crypto]" uvicorn
+.\.venv\Scripts\python.exe -m pip install fastapi httpx2 "psycopg[binary,pool]" pydantic-settings "PyJWT[crypto]" uvicorn openai
 .\.venv\Scripts\python.exe -m pip freeze
 ```
 
