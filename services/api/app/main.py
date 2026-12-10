@@ -15,6 +15,7 @@ from app.catalogue import Refresher
 from app.config import Settings
 from app.db import Database, DatabaseUnavailable
 from app.device_routes import router as device_router
+from app.embeddings import EmbeddingProvider, UsageCounter, make_provider
 from app.mailer import Mailer
 from app.pass_routes import _check_by_tracking
 from app.pass_routes import router as pass_router
@@ -24,6 +25,7 @@ from app.playback import Granter
 from app.ratelimit import RateLimiter
 from app.request_budget import RequestBudget
 from app.routes import router
+from app.search_index import Indexer
 from app.settings_routes import router as settings_router
 from app.tmdb import TmdbClient
 from app.viewer_routes import router as viewer_router
@@ -46,9 +48,11 @@ def create_app(
     rate_limiter: RateLimiter | None = None,
     identity_deleter: IdentityDeleter | None = None,
     mailer: Mailer | None = None,
+    embeddings: EmbeddingProvider | None = None,
 ) -> FastAPI:
     """Build the application. Tests pass their own settings, verifier,
-    databases, TMDB refresher and client, playback granter and Pesapal."""
+    databases, TMDB refresher and client, playback granter, Pesapal and
+    embedding provider."""
     settings = settings or Settings()
     audit.configure_logging()
     if pesapal is None and settings.pesapal_configured:
@@ -90,6 +94,21 @@ def create_app(
             database, TmdbClient(settings.tmdb_read_access_token.get_secret_value())
         )
 
+    # AI search's indexer, docs/ai-search/03-embedding-pipeline.md. Off
+    # unless VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED, which needs the key.
+    usage = UsageCounter(settings.openai_price_per_mtok_usd)
+    indexer = None
+    if settings.semantic_search_indexer_enabled and database is not None:
+        embeddings = embeddings or make_provider(settings, usage)
+        if embeddings is not None:
+            indexer = Indexer(
+                database,
+                embeddings,
+                batch_size=settings.embedding_batch_size,
+                interval_seconds=settings.semantic_search_index_interval_seconds,
+                price_per_mtok_usd=settings.openai_price_per_mtok_usd,
+            )
+
     queue = None
     if (
         settings.payment_queue_path is not None
@@ -117,9 +136,13 @@ def create_app(
             )
         if queue is not None:
             queue.thread.start()
+        if indexer is not None:
+            indexer.start()
         try:
             yield
         finally:
+            if indexer is not None:
+                indexer.close()
             if queue is not None:
                 queue.close()
             if refresher is not None:
@@ -148,6 +171,10 @@ def create_app(
     )
     app.state.settings = settings
     app.state.payment_queue = queue
+    # None unless the indexer is switched on. ai_usage counts what it spends
+    # in this process; the budget that enforces limits is Phase 6.
+    app.state.search_indexer = indexer
+    app.state.ai_usage = usage
     # None when sign-in or the database isn't configured. Only development
     # allows that, and the routes that need them answer 503.
     app.state.token_verifier = token_verifier
