@@ -56,7 +56,7 @@ cd C:\Users\Wilsoft\veloraug\services\api
 **The database tests are skipped** unless a throwaway local Postgres is running. They never touch Neon. To run them too, start one in Docker, run `pytest` with its address set, then remove it:
 
 ```powershell
-docker run -d --name veloraug-test-db -e POSTGRES_PASSWORD=local-test-admin -p 127.0.0.1:15432:5432 postgres:17
+docker run -d --name veloraug-test-db -e POSTGRES_PASSWORD=local-test-admin -p 127.0.0.1:15432:5432 pgvector/pgvector:pg18
 $env:VELORAUG_TEST_ADMIN_URL = 'postgresql://postgres:local-test-admin@127.0.0.1:15432/postgres'
 .\.venv\Scripts\python.exe -m pytest
 Remove-Item Env:VELORAUG_TEST_ADMIN_URL
