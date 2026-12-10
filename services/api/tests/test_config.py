@@ -223,3 +223,84 @@ def test_register_ipn_needs_only_the_keys():
 def test_incomplete_or_unsafe_pesapal_settings_are_refused(given):
     with pytest.raises(ValidationError):
         Settings(**given)
+
+
+# --- AI search, docs/ai-search/ ------------------------------------------------
+
+OPENAI_KEY = "sk-test-not-a-real-key-123456"
+
+
+def test_ai_search_is_off_and_needs_no_key_by_default():
+    settings = Settings()
+
+    assert not settings.semantic_search_enabled
+    assert not settings.semantic_search_indexer_enabled
+    assert not settings.embeddings_configured
+    assert settings.semantic_search_mode == "hybrid"
+    assert settings.openai_embedding_model == "text-embedding-3-small"
+    assert settings.openai_embedding_dimensions == 1536
+    assert settings.ai_daily_budget_usd == 0.25
+    assert settings.ai_monthly_budget_usd == 5.00
+
+
+@pytest.mark.parametrize(
+    "switch", ["semantic_search_enabled", "semantic_search_indexer_enabled"]
+)
+def test_turning_ai_search_on_needs_the_key(switch):
+    with pytest.raises(ValidationError, match="VELORAUG_OPENAI_API_KEY"):
+        Settings(**{switch: True})
+
+    assert Settings(**{switch: True}, openai_api_key=OPENAI_KEY).embeddings_configured
+
+
+def test_the_openai_key_is_kept_secret_and_cant_be_blank():
+    settings = Settings(openai_api_key=OPENAI_KEY)
+
+    assert OPENAI_KEY not in repr(settings)
+    assert OPENAI_KEY not in str(settings.model_dump())
+    with pytest.raises(ValidationError) as raised:
+        Settings(openai_api_key="   ")
+    assert "can't be blank" in str(raised.value)
+
+
+def test_ai_search_settings_are_read_from_environment_variables(monkeypatch):
+    monkeypatch.setenv("VELORAUG_SEMANTIC_SEARCH_ENABLED", "true")
+    monkeypatch.setenv("VELORAUG_SEMANTIC_SEARCH_MODE", "lexical")
+    monkeypatch.setenv("VELORAUG_OPENAI_API_KEY", OPENAI_KEY)
+    monkeypatch.setenv("VELORAUG_OPENAI_EMBEDDING_DIMENSIONS", "512")
+    monkeypatch.setenv("VELORAUG_AI_DAILY_BUDGET_USD", "0.10")
+
+    settings = Settings()
+
+    assert settings.semantic_search_enabled
+    assert settings.semantic_search_mode == "lexical"
+    assert settings.openai_embedding_dimensions == 512
+    assert settings.ai_daily_budget_usd == 0.10
+
+
+@pytest.mark.parametrize(
+    ("given", "message"),
+    [
+        ({"openai_embedding_dimensions": 2048}, "at most 1536"),
+        ({"openai_embedding_dimensions": 10}, "greater than or equal"),
+        ({"semantic_search_mode": "magic"}, "lexical"),
+        ({"openai_embedding_model": "Text Embedding!"}, "model name"),
+        ({"ai_daily_budget_usd": 6, "ai_monthly_budget_usd": 5}, "DAILY_BUDGET"),
+        ({"ai_daily_budget_usd": -1}, "greater than or equal"),
+        ({"embedding_query_timeout_seconds": 60}, "less than or equal"),
+        ({"embedding_max_retries": 50}, "less than or equal"),
+        ({"openai_price_per_mtok_usd": 0}, "greater than"),
+    ],
+)
+def test_ai_search_settings_are_checked(given, message):
+    with pytest.raises(ValidationError, match=message):
+        Settings(**given)
+
+
+def test_the_large_model_may_use_more_dimensions():
+    settings = Settings(
+        openai_embedding_model="text-embedding-3-large",
+        openai_embedding_dimensions=3072,
+    )
+
+    assert settings.openai_embedding_dimensions == 3072
