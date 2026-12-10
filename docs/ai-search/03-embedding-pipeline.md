@@ -1,10 +1,10 @@
 # AI search: the embedding pipeline
 
-**Status:** Part 1 (the provider) is written, as Phase 1, in December 2026. Part 2 (the catalogue indexer) comes with Phase 3.
-**Code:** [app/embeddings.py](../../services/api/app/embeddings.py), [tests/test_embeddings.py](../../services/api/tests/test_embeddings.py), [scripts/check_embeddings.py](../../services/api/scripts/check_embeddings.py)
+**Status:** Part 1 (the provider) is Phase 1, and Part 2 (the catalogue indexer) is Phase 3, both written in December 2026.
+**Code:** [app/embeddings.py](../../services/api/app/embeddings.py), [app/search_index.py](../../services/api/app/search_index.py), [tests/test_embeddings.py](../../services/api/tests/test_embeddings.py), [tests/test_search_index.py](../../services/api/tests/test_search_index.py), [scripts/check_embeddings.py](../../services/api/scripts/check_embeddings.py)
 **Plan:** [00-feasibility-audit.md](00-feasibility-audit.md)
 
-Nothing in this phase is switched on. Phase 1 adds code that nothing calls yet, plus settings that are off by default.
+Nothing here is switched on. Phase 1 added code that nothing called. Phase 3 adds the indexer, which runs only when `VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED` is on, and a command line that sends nothing without `--yes`.
 
 ---
 
@@ -179,4 +179,162 @@ It embeds one fixed sentence, about 10 tokens or USD 0.0000002, and prints the m
 
 ## Part 2: the catalogue indexer
 
-To be written in Phase 3.
+### What it does
+
+It keeps `search_documents` (migration 0029) in step with the published catalogue:
+
+- **A new title** gets a row and a vector.
+- **A title whose details change** gets a new vector.
+- **An unchanged title** is never sent to OpenAI again.
+
+Two things run the same code in [app/search_index.py](../../services/api/app/search_index.py):
+
+| Runner | When | Who starts it |
+| --- | --- | --- |
+| `Indexer`, a thread inside the API | Every 5 minutes, first 60 s after startup | `VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED=true` |
+| The command line, `python -m app.search_index` | On demand | A person |
+
+Both connect as `veloraug_app` through `Database.anonymous()`. Row-level security shows that role published editions only, so **a draft, a hidden title or anyone's account can't reach OpenAI from here, whatever the code does.** A test proves the role can't even insert a row for a draft.
+
+### The document: what gets embedded
+
+`build_document` turns one edition's catalogue details into a short text:
+
+```
+Title: Prison Break Out
+Also known as: Prison Break          (only if different)
+Original title: …                    (only if different from both)
+Type: Movie
+Year: 2023
+Genres: Drama
+Categories: Indian
+Translated into Luganda by VJ Junior
+Two brothers plan an escape from a state prison…
+```
+
+- **Only catalogue fields**, all of them already public on the title's page. No account, payment, device, admin or upload data is read, so none can be in it.
+- **The order matters a little.** Labels such as `Genres:` tell the model what each part is. The title and VJ come first, so they are never cut off.
+- **Only the synopsis is shortened**, at a word, with "…", to keep the whole text under 8,000 bytes (Part 1's limit).
+- **Cleaning makes the text stable** (`clean`): accents in one Unicode form, invisible characters such as zero-width spaces dropped, runs of spaces made one. Without this, re-saving a title with an extra space would change the hash and pay for a new vector that means the same thing.
+- **Test films** are indexed under their TMDB title, as the lexical search shows them today, so Phase 4 can compare the two fairly.
+
+The edition's own synopsis is used when an admin wrote one, else the TMDB one: the same `coalesce(e.overview, s.overview)` as the title's page.
+
+### Change detection: a content hash
+
+Each row keeps `content_hash`, the SHA-256 of the exact text its vector was made from. On each pass the indexer rebuilds every title's text (about 200 small strings, in well under a second), hashes it, and compares.
+
+A **hash** is a fixed-length fingerprint of a text. The same text always gives the same 32 bytes, and any change, even one letter, gives completely different ones. Comparing 32 bytes is cheaper and safer than comparing whole texts, and the hash can be stored where the text itself might not be wanted.
+
+**Why polling, not triggers or a queue?** At 200 titles a full comparison costs one small query. Admin saves never call OpenAI and need no new code. A new title is searchable by meaning within about 5 minutes of publishing. A queue table or triggers would be faster but more to maintain and to get wrong.
+
+### Why a title is due
+
+`plan` decides, with no reads or writes of its own, so a dry run and a real run always agree:
+
+| Reason | Meaning |
+| --- | --- |
+| `new` | No row yet |
+| `pending` | A row, never embedded |
+| `failed` | The last try failed and its wait is over |
+| `changed` | The text changed, or `EMBEDDING_VERSION` was raised |
+| `model` | Embedded with another model or length |
+| `forced` | A reindex: every title, unchanged or not |
+
+They are embedded in that order: a title with no vector at all comes before one whose vector is merely out of date.
+
+**`EMBEDDING_VERSION`** (in the code, now 1) is raised whenever `build_document`'s wording changes. Every row's stored version then differs, so everything is re-embedded once.
+
+### One pass, step by step
+
+1. **Read** the catalogue and the rows, in one short transaction. Decide what is due.
+2. **Add** a `pending` row for each new title in the batch.
+3. **Claim** the batch (at most `VELORAUG_EMBEDDING_BATCH_SIZE`, 32): `next_attempt_at = now() + 5 minutes` on rows nobody else holds. Commit.
+4. **Embed**, with no transaction open. Part 1's retries happen here.
+5. **Save** each row's text, hash and vector together, `status = 'indexed'`. Commit.
+6. Repeat until nothing is due, or 400 titles, or a failure.
+
+**Why claims?** The API thread and the command line, or two API processes later, could otherwise embed the same batch at the same moment and pay twice. A claim is just a time in `next_attempt_at`, so if a process dies mid-batch the claim simply expires.
+
+**Why no transaction during step 4?** Neon's pooler runs in transaction mode and the API's pool has 5 connections. Holding one for up to a minute while OpenAI answers would starve viewers' requests.
+
+**A title unpublished between steps 3 and 5** becomes invisible to the role, so step 5 updates nothing for it. No vector for an unpublished title is ever written.
+
+### Failures and backoff
+
+The pass **stops at the first failure**: if OpenAI is down or the account has no credit, asking 200 more times helps nobody.
+
+The failed batch's rows record it:
+
+```
+attempts        + 1
+next_attempt_at  now() + min(6 hours, 5 minutes × 2^(attempts before))
+```
+
+So a title waits 5 minutes, then 10, 20, 40… up to 6 hours. This is the same exponential backoff as Part 1, on a longer scale: Part 1's retries cover a blip of seconds, these cover an outage of hours.
+
+- **A title with no vector yet** becomes `failed`, with the error's code (`timeout`, `quota`, …). Never a provider message.
+- **A title that already has a vector**, whose text changed, **keeps its old vector and stays `indexed`**. A slightly old description serves search better than none. Its `attempts` and `next_attempt_at` still record the failure, and its stored text stays the old one, so the text always describes the vector beside it.
+
+`retry-failed` clears the waits, for when the cause is fixed (credit added, key replaced).
+
+### The thread
+
+- Started in the API's lifespan, only when the switch is on and a database is configured. Turning the switch on without `VELORAUG_OPENAI_API_KEY` stops the API at startup (Phase 1).
+- First pass 60 s after startup, then every `VELORAUG_SEMANTIC_SEARCH_INDEX_INTERVAL_SECONDS` (300). The delay means a crash loop can't spend money quickly.
+- It catches every error, logs only the error's type, and tries again next pass. A bug in the indexer can't stop the API.
+- On shutdown it finishes the batch in hand, waiting at most 15 s. A batch still waiting on OpenAI is left to its claim.
+- Logs one line per pass that did something: `Search index: embedded 12, failed 0, 1680 tokens, USD 0.000034`. Never a title or its text.
+
+**Neon compute:** each pass is one small query. A poll every 5 minutes could keep a scaled-to-zero compute awake when nobody is browsing. Phase 11 measures this; if it matters, the interval can be raised to 30 minutes or more with the setting.
+
+### The command line
+
+From the API's container on the server, or `services/api` locally with `VELORAUG_DATABASE_URL` set:
+
+```
+docker compose exec api python -m app.search_index status
+docker compose exec api python -m app.search_index dry-run --show 2
+docker compose exec api python -m app.search_index backfill            # shows the cost, sends nothing
+docker compose exec api python -m app.search_index backfill --yes      # sends and pays
+docker compose exec api python -m app.search_index reindex --yes
+docker compose exec api python -m app.search_index retry-failed --yes
+```
+
+| Command | Costs | Does |
+| --- | --- | --- |
+| `status` | Free | Published titles, how many are up to date (coverage), what is due and why, failures by code, last embedded |
+| `dry-run [--show N] [--all]` | Free | What `backfill` (or with `--all`, `reindex`) would send, estimated tokens and cost; `--show` prints the texts. Writes nothing |
+| `backfill --yes [--limit N]` | Paid | Embeds everything due now |
+| `reindex --yes` | Paid | Embeds every title again. Ignores waits and other processes' claims |
+| `retry-failed --yes` | Paid | Clears failed titles' waits, then backfills |
+
+**Paid commands without `--yes` print the plan and the estimated cost, then stop.** Exit codes: 0 worked, 1 embedding failed, 2 couldn't start (no database URL, no key, database unreachable).
+
+### What a backfill costs
+
+About 200 titles × about 140 tokens = **about 28,000 tokens = USD 0.0006**. A reindex costs the same. Day to day, only new or edited titles are sent: a few cents a year.
+
+### Applying it on development
+
+This needs 0029 on `development` first (see [02-database-design.md](02-database-design.md#applying-it)) and a **development** OpenAI key (decision D6). With both:
+
+1. `status` and `dry-run --show 2`: check the texts look right. Free.
+2. `backfill`: read the estimate. Then `backfill --yes`: about USD 0.0006.
+3. `status` again: coverage should be 100%.
+
+None of this has been run against OpenAI yet. Phase 3 was tested only with the mock provider.
+
+### Debugging without an AI assistant
+
+- **Is the catalogue indexed?** `status`. Coverage under 100% with nothing waiting means the indexer isn't running: check the switch and the logs.
+- **What text does a title get?** `dry-run --all --show 300`, then search the output. Or in SQL, as the owner: `select content from public.search_documents where edition_id = '…';`
+- **Why is a title failing?**
+  ```sql
+  select edition_id, status, attempts, last_error, next_attempt_at
+  from public.search_documents where attempts > 0 order by attempts desc;
+  ```
+  `refused`: the key. `quota`: no credit. `timeout` / `unavailable`: OpenAI's side; it will retry.
+- **Logs:** the `veloraug.search_index` logger for passes, `veloraug.embeddings` for each request.
+- **Force one title again:** as the owner, `update public.search_documents set content_hash = sha256('force'::bytea) where edition_id = '…';` makes it look changed. Or run `reindex`.
+- **Tests:** `.\.venv\Scripts\python.exe -m pytest tests\test_search_index.py -v`. All use `MockEmbeddings`, so they are free and offline; the database ones need the local pgvector Postgres from the README.

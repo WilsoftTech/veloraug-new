@@ -127,6 +127,7 @@ Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_REA
 | `VELORAUG_PUBLIC_API_URL` | None | This API's own address, where Pesapal sends viewers back. Without it and the three above, buying a pass answers `503` |
 | `VELORAUG_SEMANTIC_SEARCH_ENABLED` | `false` | AI search. Off: search works as before and nothing is sent to OpenAI. See [docs/ai-search/](../../docs/ai-search/) |
 | `VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED` | `false` | Builds the catalogue's embeddings, so they exist before search uses them |
+| `VELORAUG_SEMANTIC_SEARCH_INDEX_INTERVAL_SECONDS` | `300` | How often the indexer looks for new or changed titles. 60 to 86,400 |
 | `VELORAUG_SEMANTIC_SEARCH_MODE` | `hybrid` | `lexical`, `semantic` or `hybrid` |
 | `VELORAUG_SEMANTIC_SEARCH_MIN_LENGTH` | `4` | Shorter queries are searched by title and VJ name only |
 | `VELORAUG_SEMANTIC_SEARCH_CACHE_SIZE` | `2000` | Query embeddings kept in memory. `0` turns the cache off |
