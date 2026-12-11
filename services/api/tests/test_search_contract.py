@@ -281,3 +281,30 @@ def test_a_late_failure_while_open_isnt_news():
     breaker.success()
     breaker.success()
     assert changes == ["opened", "closed"]
+
+
+# --- What the app is told (Phase 8) ----
+
+
+@needs_database
+@pytest.mark.parametrize(
+    ("mode", "describes"),
+    [(None, False), ("lexical", False), ("semantic", True), ("hybrid", True)],
+)
+def test_the_status_says_whether_search_understands_descriptions(
+    app_url, mode, describes
+):
+    with TestClient(make_app(app_url, mode, MockEmbeddings(dimensions=DIMS))) as api:
+        status = api.get("/api/v1/status").json()
+    assert status["search_describes"] is describes
+
+
+def test_without_a_provider_descriptions_arent_promised():
+    from app.settings_routes import search_describes
+
+    class Request:
+        class app:
+            class state:
+                searcher = Searcher(None, mode="hybrid")
+
+    assert search_describes(Request()) is False

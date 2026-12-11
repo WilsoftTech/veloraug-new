@@ -166,6 +166,7 @@ def test_the_app_reads_maintenance_and_support_contacts(admin_api, prices):
         "support_email": "",
         "support_phone": "",
         "support_whatsapp": "",
+        "search_describes": False,
     }
 
     change(
