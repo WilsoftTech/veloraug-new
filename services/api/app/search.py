@@ -32,11 +32,14 @@ filters as today's search apply to every list. Every candidate is ranked,
 then the page is cut from the ranking, so pages never repeat or skip a title
 while the catalogue stays the same.
 
-Nothing here logs or keeps the query.
+Nothing here logs or keeps the query. Before a query is embedded it passes
+Phase 5's guards: see app/query_vectors.py.
 """
 
 import logging
-from collections.abc import Sequence
+import threading
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -44,6 +47,19 @@ from uuid import UUID
 import psycopg
 
 from app.embeddings import EmbeddingError, EmbeddingProvider
+from app.query_vectors import (
+    NOT_PROVIDER_FAULTS,
+    CircuitBreaker,
+    InFlight,
+    NameBook,
+    QueryCache,
+    QueryVector,
+    as_float32,
+    cache_key,
+    looks_personal,
+    name_forms,
+    normalise_query,
+)
 from app.search_index import vector_literal
 from app.viewer import _AGES, _SERVABLE, _SUMMARY, _SUMMARY_COLUMNS, EditionSummary
 
@@ -84,16 +100,6 @@ def _norm(sql: str) -> str:
 
 def _like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-@dataclass(frozen=True)
-class QueryVector:
-    """A query's embedding, and what made it: only rows embedded by the same
-    model at the same length can be compared with it."""
-
-    vector: list[float]
-    model: str
-    dimensions: int
 
 
 @dataclass(frozen=True)
@@ -376,13 +382,54 @@ def search_editions(
 # --- What the API holds ----------------------------------------------------------
 
 
-class Searcher:
-    """Search's settings and its embedding provider, held by the API while
-    VELORAUG_SEMANTIC_SEARCH_ENABLED is on.
+def read_names(conn: psycopg.Connection) -> set[str]:
+    """Every name the exact tier matches, normalised as it compares them:
+    published titles (shown, TMDB and original) and their VJs' names, with
+    and without "VJ"."""
+    rows = conn.execute(
+        f"""
+        select {_TITLE}, s.title, s.original_title, v.name
+        from public.editions e
+        join public.sources s on s.id = e.source_id
+        left join public.vjs v on v.id = e.vj_id
+        """
+    ).fetchall()
+    names: set[str] = set()
+    for shown, source, original, vj in rows:
+        for text in (shown, source, original):
+            names |= name_forms(text)
+        names |= name_forms(vj, vj=True)
+    return names
 
-    query_vector is called before a database connection is taken, so no
-    connection waits on OpenAI. A query that can't be embedded, for any
-    reason, gets None, and the search answers as lexical does.
+
+# Why a search got, or didn't get, a vector. Counted, and logged by code in
+# Phase 7. Only "embedded" is paid for.
+OUTCOMES = (
+    "embedded",  # OpenAI was asked, and answered
+    "cached",  # the same query was embedded in the last 24 hours
+    "shared",  # the same query was being embedded at that moment
+    "failed",  # OpenAI was asked and failed, or a shared call did
+    "circuit_open",  # OpenAI failed recently; not asked
+    "title",  # the query is a title or VJ name; the exact tier answers
+    "personal",  # an email or a long number; never sent
+    "short",  # shorter than VELORAUG_SEMANTIC_SEARCH_MIN_LENGTH
+    "lexical",  # lexical mode, or no provider
+)
+
+
+@dataclass(frozen=True)
+class Lookup:
+    vector: QueryVector | None
+    outcome: str
+
+
+class Searcher:
+    """Search's settings, its embedding provider and Phase 5's guards, held
+    by the API while VELORAUG_SEMANTIC_SEARCH_ENABLED is on.
+
+    lookup is called before a database connection is taken, so no
+    connection waits on OpenAI. A query that isn't embedded, for any reason,
+    gets no vector, and the search answers as lexical does.
     """
 
     def __init__(
@@ -392,6 +439,11 @@ class Searcher:
         mode: str = "hybrid",
         min_length: int = 4,
         min_similarity: float = 0.25,
+        cache_size: int = 2000,
+        names: Callable[[], Iterable[str]] | None = None,
+        breaker: CircuitBreaker | None = None,
+        cache: QueryCache | None = None,
+        shared_wait_seconds: float = 2.0,
     ) -> None:
         if mode not in MODES:
             raise ValueError(f"Unknown search mode {mode!r}")
@@ -399,22 +451,79 @@ class Searcher:
         self.mode = mode
         self.min_length = min_length
         self.min_similarity = min_similarity
+        self.cache = cache if cache is not None else QueryCache(cache_size)
+        self.breaker = breaker or CircuitBreaker()
+        self.names = NameBook(names) if names is not None else None
+        self.in_flight = InFlight()
+        self.shared_wait_seconds = shared_wait_seconds
+        self.outcomes: Counter = Counter()
+        self._count_lock = threading.Lock()
 
     def __repr__(self) -> str:
         return f"Searcher(mode={self.mode!r}, provider={self.provider!r})"
 
     def query_vector(self, query: str) -> QueryVector | None:
-        if self.mode == "lexical" or self.provider is None:
-            return None
-        if len(query.strip()) < self.min_length:
-            return None
+        return self.lookup(query).vector
+
+    def lookup(self, query: str) -> Lookup:
+        found = self._lookup(query)
+        with self._count_lock:
+            self.outcomes[found.outcome] += 1
+        return found
+
+    def _lookup(self, query: str) -> Lookup:
+        provider = self.provider
+        if self.mode == "lexical" or provider is None:
+            return Lookup(None, "lexical")
+        if looks_personal(query):
+            return Lookup(None, "personal")
+        text = normalise_query(query)
+        if len(text) < self.min_length:
+            return Lookup(None, "short")
+        if self.names is not None and text in self.names:
+            return Lookup(None, "title")
+        key = cache_key(provider.model, provider.dimensions, text)
+        cached = self.cache.get(key)
+        if cached is not None:
+            return Lookup(cached, "cached")
+        if not self.breaker.allow():
+            return Lookup(None, "circuit_open")
+        call, leader = self.in_flight.join(key)
+        if not leader:
+            # The breaker's half-open trial is the leader's, never ours.
+            call.done.wait(self.shared_wait_seconds)
+            if call.result is None:
+                return Lookup(None, "failed")
+            return Lookup(call.result, "shared")
+        vector = None
         try:
-            result = self.provider.embed_query(query)
+            vector = self._embed(provider, text)
+        finally:
+            self.in_flight.finish(key, call, vector)
+        if vector is None:
+            return Lookup(None, "failed")
+        self.cache.put(key, vector)
+        return Lookup(vector, "embedded")
+
+    def _embed(self, provider: EmbeddingProvider, text: str) -> QueryVector | None:
+        try:
+            result = provider.embed_query(text)
         except EmbeddingError as error:
+            if error.code in NOT_PROVIDER_FAULTS:
+                self.breaker.success()
+            else:
+                self.breaker.failure()
             # The code only: never the query, never the provider's message.
             logger.warning("Search fell back to lexical: %s", error.code)
             return None
-        return QueryVector(result.vectors[0], result.model, result.dimensions)
+        except Exception:
+            self.breaker.failure()
+            logger.error("Search's embedding failed unexpectedly")
+            return None
+        self.breaker.success()
+        return QueryVector(
+            as_float32(result.vectors[0]), result.model, result.dimensions
+        )
 
     def search(
         self,
