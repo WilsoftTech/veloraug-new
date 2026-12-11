@@ -39,12 +39,12 @@ from uuid import UUID
 
 import psycopg
 
+from app.ai_budget import make_ledger
 from app.db import Database, DatabaseUnavailable
 from app.embeddings import (
     MAX_INPUT_BYTES,
     EmbeddingError,
     EmbeddingProvider,
-    UsageCounter,
     cost_usd,
     estimate_tokens,
     make_provider,
@@ -793,7 +793,8 @@ def main(
             return 0
 
         if provider is None:
-            provider = make_provider(settings, UsageCounter(price))
+            # The budget applies here as in the API: same limits, same ledger.
+            provider = make_provider(settings, make_ledger(settings, database))
         if provider is None:
             print("VELORAUG_OPENAI_API_KEY isn't set.", file=out)
             return 2

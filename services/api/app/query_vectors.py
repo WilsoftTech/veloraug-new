@@ -220,6 +220,13 @@ class CircuitBreaker:
             self._open_until = None
             self._trial = False
 
+    def release(self) -> None:
+        """A request ended without telling anything about the provider (our
+        own budget refused it, say). A half-open trial is handed back, so the
+        next request can try; nothing else changes."""
+        with self._lock:
+            self._trial = False
+
     def failure(self) -> None:
         with self._lock:
             now = self._clock()

@@ -10,6 +10,7 @@ from app.account import IdentityDeleter
 from app.account_routes import router as account_router
 from app.admin import router as admin_router
 from app.admin_billing import router as billing_router
+from app.ai_budget import make_ledger
 from app.auth import TokenVerifier
 from app.catalogue import Refresher
 from app.config import Settings
@@ -111,8 +112,12 @@ def create_app(
     # (04-hybrid-search.md) unless VELORAUG_SEMANTIC_SEARCH_ENABLED. Both
     # share one provider, made only when one of them asks OpenAI.
     usage = UsageCounter(settings.openai_price_per_mtok_usd)
-    if settings.embeddings_needed:
-        embeddings = embeddings or make_provider(settings, usage)
+    # Every request to OpenAI is reserved against the budget first
+    # (06-budget.md). Without a database nothing can be reserved, so no
+    # provider is made: AI search stays off.
+    ledger = make_ledger(settings, database, also=usage) if database else None
+    if settings.embeddings_needed and ledger is not None:
+        embeddings = embeddings or make_provider(settings, ledger)
     indexer = None
     if settings.semantic_search_indexer_enabled and database is not None:
         if embeddings is not None:
@@ -204,6 +209,8 @@ def create_app(
     # in this process; the budget that enforces limits is Phase 6.
     app.state.search_indexer = indexer
     app.state.ai_usage = usage
+    # The shared budget, in ai_usage_days. None without a database.
+    app.state.ai_budget = ledger
     # None while VELORAUG_SEMANTIC_SEARCH_ENABLED is off: search is then
     # viewer.list_editions, as before AI search.
     app.state.searcher = searcher

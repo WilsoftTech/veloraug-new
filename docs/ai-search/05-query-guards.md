@@ -122,7 +122,7 @@ FastAPI runs these routes in a thread pool, so several searches run at once. The
 
 | Missing | Phase |
 | --- | --- |
-| A hard budget: stop paying when the daily or monthly limit is reached | 6 |
+| A hard budget: stop paying when the daily or monthly limit is reached | 6 (done: [06-budget.md](06-budget.md)) |
 | Logging each outcome as an event, with a correlation ID | 7 |
 | Whether the title bypass costs relevance, and a tuned similarity floor | 10 |
 | Behaviour under load | 11 |
