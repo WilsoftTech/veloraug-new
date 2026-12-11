@@ -133,7 +133,7 @@ Phase 10 can start on the tuning set as soon as step 3 is done.
 
 ## Tests and CI
 
-[test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 38 tests, no database needed:
+[test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 39 tests, no database needed:
 
 - The committed dataset is valid, every type is in both sets, there are no grades, and the 20 Luganda and mixed queries carry the owner's review.
 - The same query in both sets, an English query with no text, an unknown type or field, and approval by a machine are all refused.

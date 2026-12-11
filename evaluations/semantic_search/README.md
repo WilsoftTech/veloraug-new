@@ -64,6 +64,16 @@ Remove-Item Env:VELORAUG_EVAL_DATABASE_URL
 
 Open the CSV in Excel, fill in `grade` (and `note` where useful), save it as CSV, then import it.
 
+## The benchmark (Phase 10)
+
+`benchmark.py` scores today's search, lexical, semantic and hybrid against the grades. It needs a database with migration 0029 and, for the AI systems, `VELORAUG_OPENAI_API_KEY`. It calls OpenAI only with `--spend`. See [docs/ai-search/10-benchmark.md](../../docs/ai-search/10-benchmark.md).
+
+| Command | What it does |
+| --- | --- |
+| `benchmark.py run --split tuning` | Writes `work/results-tuning-<time>.md` and `.json` |
+| `benchmark.py pool --split tuning --judge owner` | A sheet of every system's top 10 not graded yet |
+| `benchmark.py run --split heldout --final` | The final verdict: only once frozen |
+
 ## Rules the validator enforces
 
 - Query ids are unique. No query text appears twice anywhere, after lower-casing and dropping punctuation, so a held-out query can't leak into tuning.

@@ -820,6 +820,19 @@ def merge_snapshot(old: list[dict], new: list[dict]) -> list[dict]:
     return sorted(merged, key=lambda e: e["edition_id"])
 
 
+def check_same_catalogue(dataset: Dataset, found: list[dict]) -> None:
+    """A sheet made from the wrong database (development has a handful of
+    titles) would show most titles without their synopsis."""
+    snapshot = {e["edition_id"] for e in dataset.catalogue if not e.get("removed")}
+    shared = snapshot & {e["edition_id"] for e in found}
+    if len(shared) < 0.9 * len(snapshot):
+        raise DatasetError(
+            f"this database has only {len(shared)} of the snapshot's "
+            f"{len(snapshot)} titles. Use production's veloraug_app connection, "
+            "the database the snapshot was taken from"
+        )
+
+
 def database_url() -> str:
     url = os.environ.get("VELORAUG_EVAL_DATABASE_URL")
     if not url:
@@ -831,6 +844,16 @@ def database_url() -> str:
 
 
 # --- command line --------------------------------------------------------------
+
+
+def utf8_console() -> None:
+    """Windows consoles default to a code page without "−" or Luganda's
+    letters; titles and reports must print anyway."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass  # not a real console, such as a test's captured output
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -854,6 +877,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("snapshot", help="refresh catalogue.jsonl from the database")
     commands.add_parser("freeze", help="fix the held-out set; later changes fail")
     args = parser.parse_args(argv)
+    utf8_console()
 
     report = Report()
     dataset = load(args.dataset, report)
@@ -883,7 +907,10 @@ def main(argv: list[str] | None = None) -> int:
             problem = person_name_problem(args.judge)
             if problem:
                 raise DatasetError(f"judge {problem}")
-            synopses = {} if args.no_database else read_database(database_url())[1]
+            synopses = {}
+            if not args.no_database:
+                found, synopses = read_database(database_url())
+                check_same_catalogue(dataset, found)
             rows = sheet_rows(dataset, args.split, args.judge, synopses)
             out = args.out or WORK / f"{args.split}-{args.judge}.csv"
             write_sheet(out, rows)
