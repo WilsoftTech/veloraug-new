@@ -365,7 +365,7 @@ To check conversion itself with the real FFmpeg, on clips FFmpeg makes, run [`sc
 With R2 set up, the worker publishes each converted original to a private Cloudflare R2 bucket, [`app/media_publisher.py`](app/media_publisher.py):
 
 1. Uploads every chunk, then each quality's playlist, then the master playlist, so no playlist names a file that isn't there yet. All have a one-year cache time: a path includes the original's ID, so it never changes.
-2. Uploads the original to **Infrequent Access**, in 64 MB parts.
+2. Doesn't upload the original: the owner keeps their own copy. Until 19 November 2026 it went to R2's **Infrequent Access**; it no longer does.
 3. Checks every object's size in R2.
 4. Records the qualities, and marks the original `ready`. If the film already had a ready original, that one is marked `removing` in the same step, and the worker then deletes its files.
 5. Deletes the local copies.
@@ -398,7 +398,7 @@ docker compose -f compose.local.yaml --profile uploads up -d --force-recreate me
 docker compose -f compose.local.yaml --profile uploads logs media-worker
 ```
 
-[`check_r2.py`](scripts/check_r2.py) asks for nothing and prints no key. It should print **6 PASS**: a small upload, its size, a 65 MB upload in parts, that it landed in Infrequent Access, that R2 refuses a request without keys, and deleting both. The worker's log should then say it is publishing to `veloraug-dev`.
+[`check_r2.py`](scripts/check_r2.py) asks for nothing and prints no key. It should print **6 PASS**: a small upload, its size, a 65 MB upload in parts, that it landed in Standard storage, that R2 refuses a request without keys, and deleting both. The worker's log should then say it is publishing to `veloraug-dev`.
 
 Only the worker's container gets `.env.r2`. The API's and the hooks' never do.
 

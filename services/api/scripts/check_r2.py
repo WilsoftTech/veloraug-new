@@ -6,10 +6,15 @@ the four VELORAUG_R2_* settings:
     .\\.venv\\Scripts\\python.exe scripts\\check_r2.py
 
 It asks for nothing and never prints a key. It uploads two test objects under
-checks/, a small one and a 65 MB one sent in parts to Infrequent Access as
-originals are, checks their sizes and storage classes, checks that the bucket
-refuses a request without keys, then deletes both. Infrequent Access bills the
-65 MB object for 30 days even though it is deleted: well under a cent.
+checks/, a small one and a 65 MB one sent in parts as originals once were,
+checks their sizes, that the large one is in Standard storage, and that the
+bucket refuses a request without keys, then deletes both.
+
+It never touches Infrequent Access. R2's free monthly allowance covers
+Standard operations only, and the December 2026 invoice billed Infrequent
+Access operations by the started million: 195 writes cost $9.00, and 24 reads
+$0.90. A run used to write the large file there, so each run could cost about
+$9. Nothing has been published to Infrequent Access since 19 November 2026.
 """
 
 import os
@@ -79,15 +84,15 @@ def main() -> int:
             results.append(("upload a small file", True, ""))
             found = store.size(prefix + "small.m4s")
             results.append(("its size matches", found == 1000, f"{found} bytes"))
-            store.upload(
-                large, prefix + "large", "application/octet-stream", infrequent=True
-            )
+            store.upload(large, prefix + "large", "application/octet-stream")
             found = store.size(prefix + "large")
             results.append(
                 ("upload 65 MB in parts", found == LARGE_BYTES, f"{found} bytes")
             )
+            # Also catches a bucket whose default class is Infrequent Access,
+            # which would bill every film's files at its prices.
             cls = store.storage_class(prefix + "large")
-            results.append(("it is in Infrequent Access", cls == "STANDARD_IA", cls))
+            results.append(("it is in Standard storage", cls == "STANDARD", cls))
             status = anonymous_status(settings, prefix + "small.m4s")
             results.append(
                 ("refused without keys", status in (400, 401, 403), f"HTTP {status}")
