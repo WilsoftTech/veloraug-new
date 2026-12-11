@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import audit
+from app import audit, request_ids
 from app.account import IdentityDeleter
 from app.account_routes import router as account_router
 from app.admin import router as admin_router
@@ -250,7 +250,11 @@ def create_app(
         allow_credentials=False,
         allow_methods=["GET", "PATCH", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Velora-Device"],
+        # So the web app can read it, to quote it in a problem report.
+        expose_headers=[request_ids.HEADER],
     )
+    # Outermost, so every answer, even CORS's and errors, carries the ID.
+    app.add_middleware(request_ids.RequestIds)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

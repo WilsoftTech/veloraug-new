@@ -6,6 +6,7 @@ docs/step-09a-vj-catalogue-plan.md, section 5. The routes from Milestone 6,
 """
 
 import logging
+import time
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
@@ -235,6 +236,31 @@ def _vj(vj: viewer.VjSummary, images: ImageUrls) -> VjCard:
     )
 
 
+def _search(searcher, db, q: str, *, limit: int, offset: int, filters: dict):
+    """AI search's answer to `q` (docs/ai-search/), and one search.completed
+    event: how, how many and how long, never the query's text."""
+    started = time.monotonic()
+    # Asked before a connection is taken: none waits on OpenAI.
+    found = searcher.lookup(q)
+    embedded = time.monotonic()
+    with db.anonymous() as conn:
+        rows = searcher.search(
+            conn, q, limit=limit + 1, offset=offset, vector=found.vector, **filters
+        )
+    done = time.monotonic()
+    audit.event(
+        "search.completed",
+        search_mode=searcher.mode,
+        outcome=found.outcome,
+        query_length=len(q),
+        results=min(len(rows), limit),
+        offset=offset,
+        milliseconds=round((done - started) * 1000),
+        embed_milliseconds=round((embedded - started) * 1000),
+    )
+    return rows
+
+
 @router.get("/editions")
 def list_editions(
     request: Request,
@@ -260,12 +286,7 @@ def list_editions(
     filters = dict(kind=kind, vj=vj, language=language, genre=genre, category=category)
     searcher = getattr(request.app.state, "searcher", None)
     if q and searcher is not None:
-        # Asked before a connection is taken: none waits on OpenAI.
-        vector = searcher.query_vector(q)
-        with db.anonymous() as conn:
-            rows = searcher.search(
-                conn, q, limit=limit + 1, offset=offset, vector=vector, **filters
-            )
+        rows = _search(searcher, db, q, limit=limit, offset=offset, filters=filters)
     else:
         with db.anonymous() as conn:
             rows = viewer.list_editions(

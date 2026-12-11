@@ -10,6 +10,8 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
+from app import request_ids
+
 logger = logging.getLogger("veloraug.audit")
 
 # Only these fields are ever written, so a careless caller can't leak
@@ -41,6 +43,15 @@ ALLOWED = frozenset(
         "state",
         # AI search's budget: the share of a limit spent.
         "percent",
+        # Search events (Phase 7 of docs/ai-search/). Never the query.
+        "request_id",
+        "search_mode",
+        "outcome",
+        "query_length",
+        "results",
+        "milliseconds",
+        "embed_milliseconds",
+        "offset",
     }
 )
 # An original's state, for the media worker's gauges. Nothing else passes.
@@ -89,6 +100,29 @@ NUMERIC = frozenset(
         "total_bytes",
         "active_streams",
         "percent",
+        "query_length",
+        "results",
+        "milliseconds",
+        "embed_milliseconds",
+        "offset",
+    }
+)
+# How search answered: app.search's MODES, and "legacy" (AI search off).
+SAFE_SEARCH_MODES = frozenset({"legacy", "lexical", "semantic", "hybrid"})
+# Why a search did or didn't get a vector: app.search's OUTCOMES. A test
+# keeps the two lists the same.
+SAFE_OUTCOMES = frozenset(
+    {
+        "embedded",
+        "cached",
+        "shared",
+        "failed",
+        "budget",
+        "circuit_open",
+        "title",
+        "personal",
+        "short",
+        "lexical",
     }
 )
 SAFE_PLANS = frozenset(
@@ -136,6 +170,8 @@ SAFE_REASONS = frozenset(
 def event(name: str, *, level: int = logging.INFO, **fields: object) -> dict:
     """Logs one event and answers what was logged, for tests."""
     record = {"event": name, "occurred_at": datetime.now(UTC).isoformat()}
+    # The request being handled, if any: app/request_ids.py.
+    fields.setdefault("request_id", request_ids.current())
     for key, value in fields.items():
         if key not in ALLOWED or value is None:
             continue
@@ -143,11 +179,21 @@ def event(name: str, *, level: int = logging.INFO, **fields: object) -> dict:
             not isinstance(value, str) or value not in SAFE_REASONS
         ):
             continue
-        if key.endswith("_id") and key != "plan_id" and not isinstance(value, UUID):
+        if (
+            key.endswith("_id")
+            and key not in ("plan_id", "request_id")
+            and not isinstance(value, UUID)
+        ):
             continue
         if key == "plan_id" and (not isinstance(value, str) or value not in SAFE_PLANS):
             continue
         if key == "state" and (not isinstance(value, str) or value not in SAFE_STATES):
+            continue
+        if key == "request_id" and not request_ids.is_safe(value):
+            continue
+        if key == "search_mode" and value not in SAFE_SEARCH_MODES:
+            continue
+        if key == "outcome" and value not in SAFE_OUTCOMES:
             continue
         if key == "pass_starts_at" and not isinstance(value, datetime):
             continue

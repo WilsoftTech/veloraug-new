@@ -186,7 +186,11 @@ class CircuitBreaker:
         window_seconds: float = BREAKER_WINDOW_SECONDS,
         open_seconds: float = BREAKER_OPEN_SECONDS,
         clock: Callable[[], float] = time.monotonic,
+        on_change: Callable[[str], None] | None = None,
     ) -> None:
+        # Told "opened" or "closed" when the circuit does so, outside the
+        # lock: Phase 7 logs these as events.
+        self.on_change = on_change
         self.failures = failures
         self.window_seconds = window_seconds
         self.open_seconds = open_seconds
@@ -216,9 +220,16 @@ class CircuitBreaker:
 
     def success(self) -> None:
         with self._lock:
+            closed = self._open_until is not None
             self._recent.clear()
             self._open_until = None
             self._trial = False
+        if closed:
+            self._notify("closed")
+
+    def _notify(self, change: str) -> None:
+        if self.on_change is not None:
+            self.on_change(change)
 
     def release(self) -> None:
         """A request ended without telling anything about the provider (our
@@ -228,19 +239,26 @@ class CircuitBreaker:
             self._trial = False
 
     def failure(self) -> None:
+        opened = False
         with self._lock:
             now = self._clock()
             if self._trial or self._open_until is not None:
-                # The half-open trial failed: open again.
+                # The half-open trial failed, or a request sent before the
+                # circuit opened: open (again) from now. Only a failed trial
+                # is news; the circuit was already open otherwise.
+                opened = self._trial
                 self._open_until = now + self.open_seconds
                 self._trial = False
-                return
-            self._recent.append(now)
-            while self._recent and now - self._recent[0] > self.window_seconds:
-                self._recent.popleft()
-            if len(self._recent) >= self.failures:
-                self._open_until = now + self.open_seconds
-                self._recent.clear()
+            else:
+                self._recent.append(now)
+                while self._recent and now - self._recent[0] > self.window_seconds:
+                    self._recent.popleft()
+                if len(self._recent) >= self.failures:
+                    self._open_until = now + self.open_seconds
+                    self._recent.clear()
+                    opened = True
+        if opened:
+            self._notify("opened")
 
 
 # --- Identical requests at the same time ----
