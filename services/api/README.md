@@ -139,7 +139,7 @@ Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_REA
 | `VELORAUG_EMBEDDING_QUERY_TIMEOUT_SECONDS` | `1.5` | How long a search waits for its embedding, once, before plain search |
 | `VELORAUG_EMBEDDING_INDEX_TIMEOUT_SECONDS` | `10` | How long each indexing request may take |
 | `VELORAUG_EMBEDDING_MAX_RETRIES` | `2` | Retries for indexing requests. Searches never retry |
-| `VELORAUG_AI_DAILY_BUDGET_USD`, `VELORAUG_AI_MONTHLY_BUDGET_USD` | `0.25`, `5.00` | Hard limits on OpenAI spending. The daily one can't be more than the monthly one |
+| `VELORAUG_AI_DAILY_BUDGET_USD`, `VELORAUG_AI_MONTHLY_BUDGET_USD` | `0.25`, `5.00` | Hard limits on OpenAI spending, per UTC day and month, enforced in `ai_usage_days` before each request. The daily one can't be more than the monthly one. `python -m app.ai_budget report` shows what is spent. See [06-budget.md](../../docs/ai-search/06-budget.md) |
 | `VELORAUG_OPENAI_PRICE_PER_MTOK_USD` | `0.02` | The price the app counts with, in USD per million tokens. Change it if OpenAI's price changes |
 
 The three sign-in settings go together: set all three or none. Without them, or without the database, `/api/v1/me` answers `503`. The two playback settings go together too, and without them granting playback answers `503`. Their values for the development branch are in your Git-ignored `services/api/.env`, which Docker Compose passes to the container.

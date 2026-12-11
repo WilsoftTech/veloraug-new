@@ -409,6 +409,7 @@ OUTCOMES = (
     "cached",  # the same query was embedded in the last 24 hours
     "shared",  # the same query was being embedded at that moment
     "failed",  # OpenAI was asked and failed, or a shared call did
+    "budget",  # the daily or monthly budget is spent; not sent
     "circuit_open",  # OpenAI failed recently; not asked
     "title",  # the query is a title or VJ name; the exact tier answers
     "personal",  # an email or a long number; never sent
@@ -495,35 +496,44 @@ class Searcher:
             if call.result is None:
                 return Lookup(None, "failed")
             return Lookup(call.result, "shared")
-        vector = None
+        vector, code = None, "failed"
         try:
-            vector = self._embed(provider, text)
+            vector, code = self._embed(provider, text)
         finally:
             self.in_flight.finish(key, call, vector)
         if vector is None:
-            return Lookup(None, "failed")
+            return Lookup(None, code)
         self.cache.put(key, vector)
         return Lookup(vector, "embedded")
 
-    def _embed(self, provider: EmbeddingProvider, text: str) -> QueryVector | None:
+    def _embed(
+        self, provider: EmbeddingProvider, text: str
+    ) -> tuple[QueryVector | None, str]:
+        """The vector, or None and the outcome to report."""
         try:
             result = provider.embed_query(text)
         except EmbeddingError as error:
             if error.code in NOT_PROVIDER_FAULTS:
-                self.breaker.success()
+                # Says nothing about OpenAI's health: no verdict either way.
+                self.breaker.release()
             else:
                 self.breaker.failure()
+            if error.code == "budget":
+                # Expected once the budget is spent: the ledger logs it once
+                # a day as ai_budget.exhausted.
+                return None, "budget"
             # The code only: never the query, never the provider's message.
             logger.warning("Search fell back to lexical: %s", error.code)
-            return None
+            return None, "failed"
         except Exception:
             self.breaker.failure()
             logger.error("Search's embedding failed unexpectedly")
-            return None
+            return None, "failed"
         self.breaker.success()
-        return QueryVector(
+        vector = QueryVector(
             as_float32(result.vectors[0]), result.model, result.dimensions
         )
+        return vector, "embedded"
 
     def search(
         self,
