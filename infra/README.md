@@ -214,6 +214,16 @@ $env:VELORAUG_COPY_TO_DATABASE_URL = Read-Host "Production owner connection"
 
 The R2 keys in `services/api/.env.r2` must be able to read `veloraug-dev` and write `veloraug` for the copy. It refuses the same database twice, and databases at different migrations. Each film's files are checked by size before its rows are added, and a film already on production is skipped, so it can be run again safely.
 
+### What can leave the development bucket
+
+`veloraug-dev` is billed every month like production. A film not yet copied may exist nowhere else, since originals aren't kept. [`dev_bucket_check.py`](../services/api/scripts/dev_bucket_check.py) says which of its files are safe to remove. It uses the same two connections, opens both databases read-only, only lists R2, and changes nothing:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\dev_bucket_check.py --out safe.txt
+```
+
+A file is **safe** only if production has it with the same size and production's database has its film ready. One missing file keeps the whole film. Old originals in Infrequent Access whose film is ready are listed apart as **original**. Films not yet copied are **keep**, test editions **test**, and files no row names **unknown**. `--out` writes the safe keys, one a line. Removing them stops those films playing in development only.
+
 ## Oracle images must support ARM64
 
 The server is ARM64; this PC's Docker builds `linux/amd64`. The Dockerfiles and Compose files name no processor type, so each machine builds for itself. Don't add `platform: linux/amd64` to shared configuration. tusd `v2.10.1` and cloudflared `2026.11.1` have ARM64 images, checked on the server on 20 November 2026. Whether our own images build and pass the tests there is gate P2.
