@@ -1,6 +1,6 @@
 # AI search: the evaluation dataset
 
-**Status:** Phase 9, written in December 2026. All 149 queries are drafted, including the Luganda ones, which the owner reviews. **No query has been graded yet:** grades must come from people (see below).
+**Status:** Phase 9, written in December 2026. All 149 queries are drafted, including the Luganda ones. The owner reviewed and approved the 20 Luganda and mixed queries on 11 December 2026; the 129 English ones await approval. **No query has been graded yet:** grades must come from people (see below).
 **Code and data:** [evaluations/semantic_search/](../../evaluations/semantic_search/) ([README](../../evaluations/semantic_search/README.md), [GUIDELINES](../../evaluations/semantic_search/GUIDELINES.md), [evaltool.py](../../evaluations/semantic_search/evaltool.py)), [test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py)
 **Plan:** [00-feasibility-audit.md](00-feasibility-audit.md), sections 9, 11 and 12.
 
@@ -68,7 +68,7 @@ A drafted query also needs the owner's approval (`approved_by`) before Phase 10 
 
 The owner is a fluent Luganda speaker and the Luganda reviewer (decision D5). At the owner's request, Claude drafted the 12 Luganda and 8 mixed queries from an intent for each (for example "A scary film (horror)." became *firimu ezitiisa*). They are written the way viewers type on a phone: lower case, no tone marks, and English words where people mix them in (*movies za vj ice p*, *horror etiisa nnyo*).
 
-The assistant isn't a fluent speaker, and a wrong Luganda query is worse than none: it would measure the wrong thing and look like evidence. So each one stays `"origin": "drafted"` with `"reviewed_by": null`, and Phase 10 won't use it until the owner has corrected it if needed and set `"reviewed_by": "owner"`.
+The assistant isn't a fluent speaker, and a wrong Luganda query is worse than none: it would measure the wrong thing and look like evidence. So each one stays `"origin": "drafted"` and needed `"reviewed_by": "owner"` before Phase 10 could use it. The owner reviewed and approved all 20 as written on 11 December 2026.
 
 The catalogue's text is all English (audit, section 9). Phase 10 will report Luganda results **separately**, and the app will only suggest Luganda descriptions if those results are good (Phase 8).
 
@@ -122,7 +122,7 @@ Relevance is partly a matter of opinion. If two careful people disagree often, t
 These are the steps that need a person. Nothing here costs money or touches production, except a read-only connection for synopses.
 
 1. **Approve the queries.** Read `queries-tuning.jsonl` and `queries-heldout.jsonl`. Edit or delete any query that doesn't sound like a viewer. Set `"approved_by": "owner"` on the rest. Add real searches viewers have told you about, with `"origin": "viewer"`. **Search never logs what viewers type** (Phase 7), so these can only come from what viewers say or send.
-2. **Review the 20 Luganda and mixed queries** (decision D5: the owner is the reviewer). Correct any that don't sound like a viewer, then set `"reviewed_by": "owner"`. Add more if useful.
+2. ~~Review the 20 Luganda and mixed queries~~ Done on 11 December 2026 (decision D5: the owner is the reviewer). More can be added at any time before the freeze.
 3. **Grade the tuning set:** `sheet --split tuning --judge owner`, fill in Excel, `import`. About an hour.
 4. **Second judge** for about 20% of queries.
 5. **Grade the held-out set** the same way, then `freeze`.
@@ -135,7 +135,7 @@ Phase 10 can start on the tuning set as soon as step 3 is done.
 
 [test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 37 tests, no database needed:
 
-- The committed dataset is valid, every type is in both sets, there are no grades, and the 20 Luganda and mixed queries are drafted and wait for review.
+- The committed dataset is valid, every type is in both sets, there are no grades, and the 20 Luganda and mixed queries carry the owner's review.
 - The same query in both sets, an English query with no text, an unknown type or field, and approval by a machine are all refused.
 - Bad grades are refused: 4, `"3"`, `true`, a machine judge, a real-looking name, an unknown edition or query, a placeholder query, a bad date, and grading the same pair twice. Two judges may grade the same pair, and agreement is computed.
 - Freezing needs every held-out query ready. A frozen set can't change, but line endings don't count. Tuning queries may still change.

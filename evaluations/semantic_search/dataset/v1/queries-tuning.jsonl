@@ -75,15 +75,15 @@
 {"id": "q126", "text": "fast and furious", "type": "no_answer", "language": "en", "intent": "Not in the catalogue on the snapshot date.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
 {"id": "q128", "text": "nollywood", "type": "no_answer", "language": "en", "intent": "No Nigerian film is in the catalogue (a Nollywood category exists but has no published titles).", "origin": "drafted", "approved_by": null, "reviewed_by": null}
 {"id": "q129", "text": "football match highlights", "type": "no_answer", "language": "en", "intent": "Sport, not films; nothing relevant.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q130", "text": "firimu ezitiisa", "type": "luganda", "language": "lg", "intent": "A scary film (horror).", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q132", "text": "firimu za vj junior", "type": "luganda", "language": "lg", "intent": "Films translated by VJ Junior.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q134", "text": "firimu ez'omukwano", "type": "luganda", "language": "lg", "intent": "A love story.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q135", "text": "firimu y'olutalo n'abajaasi", "type": "luganda", "language": "lg", "intent": "A war film with soldiers.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q137", "text": "firimu za kung fu", "type": "luganda", "language": "lg", "intent": "A kung fu or martial-arts film.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q139", "text": "series empya", "type": "luganda", "language": "lg", "intent": "A new series to follow.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q140", "text": "firimu za korea", "type": "luganda", "language": "lg", "intent": "A Korean film.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q142", "text": "movies za vj ice p", "type": "mixed_language", "language": "mixed", "intent": "Films by a named VJ, written the way viewers mix Luganda and English.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q144", "text": "horror etiisa nnyo", "type": "mixed_language", "language": "mixed", "intent": "A horror film, mixing Luganda and English.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q146", "text": "movies z'abaana", "type": "mixed_language", "language": "mixed", "intent": "A film for children, mixing Luganda and English.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q147", "text": "chinese movies empya", "type": "mixed_language", "language": "mixed", "intent": "A Chinese film, mixing Luganda and English.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
-{"id": "q149", "text": "movie y'obulogo", "type": "mixed_language", "language": "mixed", "intent": "A film about witchcraft or curses, mixing Luganda and English.", "origin": "drafted", "approved_by": null, "reviewed_by": null}
+{"id": "q130", "text": "firimu ezitiisa", "type": "luganda", "language": "lg", "intent": "A scary film (horror).", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q132", "text": "firimu za vj junior", "type": "luganda", "language": "lg", "intent": "Films translated by VJ Junior.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q134", "text": "firimu ez'omukwano", "type": "luganda", "language": "lg", "intent": "A love story.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q135", "text": "firimu y'olutalo n'abajaasi", "type": "luganda", "language": "lg", "intent": "A war film with soldiers.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q137", "text": "firimu za kung fu", "type": "luganda", "language": "lg", "intent": "A kung fu or martial-arts film.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q139", "text": "series empya", "type": "luganda", "language": "lg", "intent": "A new series to follow.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q140", "text": "firimu za korea", "type": "luganda", "language": "lg", "intent": "A Korean film.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q142", "text": "movies za vj ice p", "type": "mixed_language", "language": "mixed", "intent": "Films by a named VJ, written the way viewers mix Luganda and English.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q144", "text": "horror etiisa nnyo", "type": "mixed_language", "language": "mixed", "intent": "A horror film, mixing Luganda and English.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q146", "text": "movies z'abaana", "type": "mixed_language", "language": "mixed", "intent": "A film for children, mixing Luganda and English.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q147", "text": "chinese movies empya", "type": "mixed_language", "language": "mixed", "intent": "A Chinese film, mixing Luganda and English.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}
+{"id": "q149", "text": "movie y'obulogo", "type": "mixed_language", "language": "mixed", "intent": "A film about witchcraft or curses, mixing Luganda and English.", "origin": "drafted", "approved_by": "owner", "reviewed_by": "owner"}

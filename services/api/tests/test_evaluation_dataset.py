@@ -100,13 +100,14 @@ def test_no_grade_was_written_by_the_tool_or_its_author():
     assert evaltool.load(DATASET).judgements == []
 
 
-def test_the_drafted_luganda_queries_wait_for_the_owners_review():
+def test_the_drafted_luganda_queries_were_reviewed_by_the_owner():
     dataset = evaltool.load(DATASET)
     luganda = [q for q in dataset.all_queries() if q["language"] != "en"]
     assert len(luganda) == 20
     for q in luganda:
         assert q["text"] and q["origin"] == "drafted"
-        assert "Luganda review" in evaltool.query_needs(q)
+        assert q["reviewed_by"] == "owner" and q["approved_by"] == "owner"
+        assert evaltool.query_needs(q) == []
 
 
 # --- query rules ---
