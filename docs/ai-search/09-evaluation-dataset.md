@@ -1,6 +1,6 @@
 # AI search: the evaluation dataset
 
-**Status:** Phase 9, written in December 2026. The queries are drafted. **No query has been graded yet:** grades must come from people (see below).
+**Status:** Phase 9, written in December 2026. All 149 queries are drafted, including the Luganda ones, which the owner reviews. **No query has been graded yet:** grades must come from people (see below).
 **Code and data:** [evaluations/semantic_search/](../../evaluations/semantic_search/) ([README](../../evaluations/semantic_search/README.md), [GUIDELINES](../../evaluations/semantic_search/GUIDELINES.md), [evaltool.py](../../evaluations/semantic_search/evaltool.py)), [test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py)
 **Plan:** [00-feasibility-audit.md](00-feasibility-audit.md), sections 9, 11 and 12.
 
@@ -24,9 +24,9 @@ Every system (today's lexical, improved lexical, vector only, hybrid) runs the s
 
 | | Tuning | Held-out | All |
 | --- | --- | --- | --- |
-| English queries, drafted | 77 | 52 | 129 |
-| Luganda slots, for the reviewer to write | 7 | 5 | 12 |
-| Mixed Luganda–English slots | 5 | 3 | 8 |
+| English queries | 77 | 52 | 129 |
+| Luganda queries | 7 | 5 | 12 |
+| Mixed Luganda–English queries | 5 | 3 | 8 |
 | **Total** | **89** | **60** | **149** |
 
 The audit planned about 120 queries to start. v1 has 129 English ones because each of 12 query types needs some in both sets.
@@ -45,8 +45,8 @@ The audit planned about 120 queries to start. v1 has 129 English ones because ea
 | `descriptive` | 36 | *blind man fights burglars in his house* | What AI search is for |
 | `character_person` | 7 | *ma seok-do* | Names inside synopses, or not there at all |
 | `no_answer` | 6 | *harry potter* | Showing nothing rather than rubbish |
-| `luganda` | 12 | (reviewer writes) | Luganda queries against English text |
-| `mixed_language` | 8 | (reviewer writes) | How viewers really type |
+| `luganda` | 12 | *firimu ezitiisa* | Luganda queries against English text |
+| `mixed_language` | 8 | *movies za vj ice p* | How viewers really type |
 
 The three examples the app shows when AI search is on (Phase 8: *a funny family movie*, *action with car chases*, *a love story*) are in the set. If they work badly, we'll know before viewers do.
 
@@ -64,9 +64,11 @@ Claude, the AI assistant building AI search, drafted the 129 English queries fro
 
 A drafted query also needs the owner's approval (`approved_by`) before Phase 10 uses it. The owner may change or delete any query that doesn't sound like a VeloraUG viewer.
 
-### 2. Luganda queries are slots, not guesses
+### 2. Luganda queries are drafted, then checked by a fluent speaker
 
-The assistant that drafted the queries isn't fluent in Luganda, and a wrong Luganda query is worse than none: it would measure the wrong thing and look like evidence. The 20 Luganda and mixed entries have an **intent** ("A scary film (horror).") and `"text": null`. The reviewer writes each one the way a viewer would actually type it: spelling as people type on a phone, English words mixed in where people mix them. The reviewer then records it with `"origin": "reviewer"` and their `reviewed_by` name.
+The owner is a fluent Luganda speaker and the Luganda reviewer (decision D5). At the owner's request, Claude drafted the 12 Luganda and 8 mixed queries from an intent for each (for example "A scary film (horror)." became *firimu ezitiisa*). They are written the way viewers type on a phone: lower case, no tone marks, and English words where people mix them in (*movies za vj ice p*, *horror etiisa nnyo*).
+
+The assistant isn't a fluent speaker, and a wrong Luganda query is worse than none: it would measure the wrong thing and look like evidence. So each one stays `"origin": "drafted"` with `"reviewed_by": null`, and Phase 10 won't use it until the owner has corrected it if needed and set `"reviewed_by": "owner"`.
 
 The catalogue's text is all English (audit, section 9). Phase 10 will report Luganda results **separately**, and the app will only suggest Luganda descriptions if those results are good (Phase 8).
 
@@ -120,7 +122,7 @@ Relevance is partly a matter of opinion. If two careful people disagree often, t
 These are the steps that need a person. Nothing here costs money or touches production, except a read-only connection for synopses.
 
 1. **Approve the queries.** Read `queries-tuning.jsonl` and `queries-heldout.jsonl`. Edit or delete any query that doesn't sound like a viewer. Set `"approved_by": "owner"` on the rest. Add real searches viewers have told you about, with `"origin": "viewer"`. **Search never logs what viewers type** (Phase 7), so these can only come from what viewers say or send.
-2. **Name the Luganda reviewer** (decision D5). They write the 20 slots, and may add more.
+2. **Review the 20 Luganda and mixed queries** (decision D5: the owner is the reviewer). Correct any that don't sound like a viewer, then set `"reviewed_by": "owner"`. Add more if useful.
 3. **Grade the tuning set:** `sheet --split tuning --judge owner`, fill in Excel, `import`. About an hour.
 4. **Second judge** for about 20% of queries.
 5. **Grade the held-out set** the same way, then `freeze`.
@@ -133,7 +135,7 @@ Phase 10 can start on the tuning set as soon as step 3 is done.
 
 [test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 37 tests, no database needed:
 
-- The committed dataset is valid, every type is in both sets, there are no grades, and the Luganda slots are empty.
+- The committed dataset is valid, every type is in both sets, there are no grades, and the 20 Luganda and mixed queries are drafted and wait for review.
 - The same query in both sets, an English query with no text, an unknown type or field, and approval by a machine are all refused.
 - Bad grades are refused: 4, `"3"`, `true`, a machine judge, a real-looking name, an unknown edition or query, a placeholder query, a bad date, and grading the same pair twice. Two judges may grade the same pair, and agreement is computed.
 - Freezing needs every held-out query ready. A frozen set can't change, but line endings don't count. Tuning queries may still change.

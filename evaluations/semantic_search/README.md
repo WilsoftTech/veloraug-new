@@ -30,7 +30,7 @@ evaluations/semantic_search/
 - `origin`: `drafted` (written during Phase 9, before any viewer data), `owner`, `reviewer` or `viewer` (a real search a viewer told you about). Search never logs what viewers type, so `viewer` queries come only from what they say or send.
 - `approved_by`: who checked a drafted query is realistic. Drafted queries aren't used until approved.
 - `reviewed_by`: the fluent reviewer who checked a Luganda or mixed query.
-- `text: null`: a Luganda or mixed slot waiting for the reviewer to write it.
+- `text: null`: a Luganda or mixed slot waiting for the reviewer to write it. (All v1 slots have been drafted; they wait for review.)
 
 ### A judgement
 

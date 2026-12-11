@@ -45,6 +45,19 @@ def rewrite(path, change):
     )
 
 
+def make_placeholder(root, query_id="q130"):
+    """Empties a Luganda query, as if it still waited for its text."""
+
+    def empty(rows):
+        for r in rows:
+            if r["id"] == query_id:
+                r["text"] = None
+                r["origin"] = None
+        return rows
+
+    rewrite(root / "queries-tuning.jsonl", empty)
+
+
 def judgement(**fields):
     base = {
         "query_id": "q001",
@@ -87,11 +100,13 @@ def test_no_grade_was_written_by_the_tool_or_its_author():
     assert evaltool.load(DATASET).judgements == []
 
 
-def test_the_luganda_queries_wait_for_a_fluent_reviewer():
+def test_the_drafted_luganda_queries_wait_for_the_owners_review():
     dataset = evaltool.load(DATASET)
-    for q in dataset.all_queries():
-        if q["language"] != "en":
-            assert q["text"] is None and q["origin"] is None
+    luganda = [q for q in dataset.all_queries() if q["language"] != "en"]
+    assert len(luganda) == 20
+    for q in luganda:
+        assert q["text"] and q["origin"] == "drafted"
+        assert "Luganda review" in evaltool.query_needs(q)
 
 
 # --- query rules ---
@@ -165,6 +180,7 @@ def test_a_query_is_ready_after_approval_and_review():
     ],
 )
 def test_bad_judgements_are_refused(copy, fields, message):
+    make_placeholder(copy)
     add_judgements(copy, judgement(**fields))
     assert any(message in e for e in errors(copy))
 
@@ -189,10 +205,8 @@ def test_two_judges_may_grade_the_same_pair(copy):
 def frozen_copy(copy):
     def text_everywhere(rows):
         for r in rows:
-            if r["text"] is None:
-                r["text"] = f"placeholder {r['id']}"
-                r["origin"] = "reviewer"
-                r["reviewed_by"] = "lg-reviewer-1"
+            if r["language"] != "en":
+                r["reviewed_by"] = "owner"
             r["approved_by"] = "owner"
         return rows
 
@@ -202,7 +216,7 @@ def frozen_copy(copy):
 
 
 def test_freezing_needs_every_held_out_query_ready(copy):
-    with pytest.raises(evaltool.DatasetError, match="still need text"):
+    with pytest.raises(evaltool.DatasetError, match="still need text, approval"):
         evaltool.freeze(evaltool.load(copy))
 
 
@@ -278,6 +292,7 @@ def test_synopses_widen_a_descriptive_pool():
 
 
 def test_a_sheet_skips_placeholders_and_pairs_already_judged(copy):
+    make_placeholder(copy)
     add_judgements(copy, judgement())
     dataset = evaltool.load(copy)
     rows = evaltool.sheet_rows(dataset, "tuning", "owner")
