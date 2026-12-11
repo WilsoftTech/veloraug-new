@@ -121,3 +121,6 @@ desktop.ini
 *.iml
 
 /services/worker/converter/
+
+# AI search evaluation: labelling sheets hold synopses and work in progress.
+evaluations/semantic_search/work/
