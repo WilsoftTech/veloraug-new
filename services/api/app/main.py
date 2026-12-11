@@ -25,6 +25,7 @@ from app.playback import Granter
 from app.ratelimit import RateLimiter
 from app.request_budget import RequestBudget
 from app.routes import router
+from app.search import Searcher
 from app.search_index import Indexer
 from app.settings_routes import router as settings_router
 from app.tmdb import TmdbClient
@@ -94,12 +95,15 @@ def create_app(
             database, TmdbClient(settings.tmdb_read_access_token.get_secret_value())
         )
 
-    # AI search's indexer, docs/ai-search/03-embedding-pipeline.md. Off
-    # unless VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED, which needs the key.
+    # AI search, docs/ai-search/. The indexer (03-embedding-pipeline.md) is
+    # off unless VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED; hybrid search
+    # (04-hybrid-search.md) unless VELORAUG_SEMANTIC_SEARCH_ENABLED. Both
+    # share one provider, made only when one of them asks OpenAI.
     usage = UsageCounter(settings.openai_price_per_mtok_usd)
+    if settings.embeddings_needed:
+        embeddings = embeddings or make_provider(settings, usage)
     indexer = None
     if settings.semantic_search_indexer_enabled and database is not None:
-        embeddings = embeddings or make_provider(settings, usage)
         if embeddings is not None:
             indexer = Indexer(
                 database,
@@ -108,6 +112,15 @@ def create_app(
                 interval_seconds=settings.semantic_search_index_interval_seconds,
                 price_per_mtok_usd=settings.openai_price_per_mtok_usd,
             )
+
+    searcher = None
+    if settings.semantic_search_enabled:
+        searcher = Searcher(
+            embeddings if settings.semantic_search_mode != "lexical" else None,
+            mode=settings.semantic_search_mode,
+            min_length=settings.semantic_search_min_length,
+            min_similarity=settings.semantic_search_min_similarity,
+        )
 
     queue = None
     if (
@@ -175,6 +188,9 @@ def create_app(
     # in this process; the budget that enforces limits is Phase 6.
     app.state.search_indexer = indexer
     app.state.ai_usage = usage
+    # None while VELORAUG_SEMANTIC_SEARCH_ENABLED is off: search is then
+    # viewer.list_editions, as before AI search.
+    app.state.searcher = searcher
     # None when sign-in or the database isn't configured. Only development
     # allows that, and the routes that need them answer 503.
     app.state.token_verifier = token_verifier

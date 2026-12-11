@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     semantic_search_mode: Literal["lexical", "semantic", "hybrid"] = "hybrid"
     # Shorter queries are searched by title and VJ name only.
     semantic_search_min_length: int = Field(default=4, ge=2, le=80)
+    # How alike, by cosine similarity from 0 to 1, a title's embedding and
+    # the query's must be for the title to be found by meaning. A first
+    # guess: Phase 10 measures it on real queries.
+    semantic_search_min_similarity: float = Field(default=0.25, ge=0, le=1)
     # Query embeddings kept in memory. 0 turns the cache off.
     semantic_search_cache_size: int = Field(default=2000, ge=0, le=50_000)
     openai_api_key: SecretStr | None = None
@@ -363,6 +367,14 @@ class Settings(BaseSettings):
         return self.openai_api_key is not None
 
     @property
+    def embeddings_needed(self) -> bool:
+        """Whether anything switched on asks OpenAI. Lexical search with the
+        indexer off never does, so it needs no key."""
+        return self.semantic_search_indexer_enabled or (
+            self.semantic_search_enabled and self.semantic_search_mode != "lexical"
+        )
+
+    @property
     def sign_in_configured(self) -> bool:
         return bool(
             self.neon_auth_url and self.api_resource and self.neon_auth_client_ids
@@ -412,13 +424,12 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Production needs an explicit VELORAUG_PASSES_REQUIRED setting"
             )
-        if (
-            self.semantic_search_enabled or self.semantic_search_indexer_enabled
-        ) and not self.embeddings_configured:
+        if self.embeddings_needed and not self.embeddings_configured:
             raise ValueError(
-                "AI search needs VELORAUG_OPENAI_API_KEY. Set it, or turn "
+                "AI search needs VELORAUG_OPENAI_API_KEY. Set it, turn "
                 "VELORAUG_SEMANTIC_SEARCH_ENABLED and "
-                "VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED off"
+                "VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED off, or set "
+                "VELORAUG_SEMANTIC_SEARCH_MODE to lexical"
             )
         limit = MODEL_DIMENSIONS.get(self.openai_embedding_model)
         if limit is not None and self.openai_embedding_dimensions > limit:
