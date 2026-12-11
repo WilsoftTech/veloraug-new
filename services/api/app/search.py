@@ -46,6 +46,7 @@ from uuid import UUID
 
 import psycopg
 
+from app import audit
 from app.embeddings import EmbeddingError, EmbeddingProvider
 from app.query_vectors import (
     NOT_PROVIDER_FAULTS,
@@ -402,6 +403,13 @@ def read_names(conn: psycopg.Connection) -> set[str]:
     return names
 
 
+def circuit_event(change: str) -> None:
+    """ai_search.circuit_opened (a warning: search is answering without AI
+    for a minute) or ai_search.circuit_closed."""
+    level = logging.WARNING if change == "opened" else logging.INFO
+    audit.event(f"ai_search.circuit_{change}", level=level)
+
+
 # Why a search got, or didn't get, a vector. Counted, and logged by code in
 # Phase 7. Only "embedded" is paid for.
 OUTCOMES = (
@@ -453,7 +461,7 @@ class Searcher:
         self.min_length = min_length
         self.min_similarity = min_similarity
         self.cache = cache if cache is not None else QueryCache(cache_size)
-        self.breaker = breaker or CircuitBreaker()
+        self.breaker = breaker or CircuitBreaker(on_change=circuit_event)
         self.names = NameBook(names) if names is not None else None
         self.in_flight = InFlight()
         self.shared_wait_seconds = shared_wait_seconds
