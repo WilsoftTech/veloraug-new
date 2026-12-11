@@ -95,6 +95,12 @@ def test_every_type_is_in_both_sets():
         assert {q["type"] for q in dataset.queries[split]} == set(evaltool.TYPES)
 
 
+def test_every_query_is_approved_by_the_owner():
+    dataset = evaltool.load(DATASET)
+    assert all(q["approved_by"] == "owner" for q in dataset.all_queries())
+    assert all(evaltool.query_needs(q) == [] for q in dataset.all_queries())
+
+
 def test_no_grade_was_written_by_the_tool_or_its_author():
     # Phase 9 ships queries only. Grades come from people, later.
     assert evaltool.load(DATASET).judgements == []
@@ -217,6 +223,11 @@ def frozen_copy(copy):
 
 
 def test_freezing_needs_every_held_out_query_ready(copy):
+    def unapprove(rows):
+        rows[0]["approved_by"] = None
+        return rows
+
+    rewrite(copy / "queries-heldout.jsonl", unapprove)
     with pytest.raises(evaltool.DatasetError, match="still need text, approval"):
         evaltool.freeze(evaltool.load(copy))
 

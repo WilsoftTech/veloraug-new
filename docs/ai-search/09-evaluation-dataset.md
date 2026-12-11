@@ -1,6 +1,6 @@
 # AI search: the evaluation dataset
 
-**Status:** Phase 9, written in December 2026. All 149 queries are drafted, including the Luganda ones. The owner reviewed and approved the 20 Luganda and mixed queries on 11 December 2026; the 129 English ones await approval. **No query has been graded yet:** grades must come from people (see below).
+**Status:** Phase 9, written in December 2026. All 149 queries are drafted, including the Luganda ones. The owner reviewed and approved all 149 on 11 December 2026. **No query has been graded yet:** grades must come from people (see below).
 **Code and data:** [evaluations/semantic_search/](../../evaluations/semantic_search/) ([README](../../evaluations/semantic_search/README.md), [GUIDELINES](../../evaluations/semantic_search/GUIDELINES.md), [evaltool.py](../../evaluations/semantic_search/evaltool.py)), [test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py)
 **Plan:** [00-feasibility-audit.md](00-feasibility-audit.md), sections 9, 11 and 12.
 
@@ -121,7 +121,7 @@ Relevance is partly a matter of opinion. If two careful people disagree often, t
 
 These are the steps that need a person. Nothing here costs money or touches production, except a read-only connection for synopses.
 
-1. **Approve the queries.** Read `queries-tuning.jsonl` and `queries-heldout.jsonl`. Edit or delete any query that doesn't sound like a viewer. Set `"approved_by": "owner"` on the rest. Add real searches viewers have told you about, with `"origin": "viewer"`. **Search never logs what viewers type** (Phase 7), so these can only come from what viewers say or send.
+1. ~~Approve the queries.~~ Done on 11 December 2026: all 149 have `"approved_by": "owner"`. Later additions need the same approval. Add real searches viewers have told you about, with `"origin": "viewer"`. **Search never logs what viewers type** (Phase 7), so these can only come from what viewers say or send.
 2. ~~Review the 20 Luganda and mixed queries~~ Done on 11 December 2026 (decision D5: the owner is the reviewer). More can be added at any time before the freeze.
 3. **Grade the tuning set:** `sheet --split tuning --judge owner`, fill in Excel, `import`. About an hour.
 4. **Second judge** for about 20% of queries.
@@ -133,7 +133,7 @@ Phase 10 can start on the tuning set as soon as step 3 is done.
 
 ## Tests and CI
 
-[test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 37 tests, no database needed:
+[test_evaluation_dataset.py](../../services/api/tests/test_evaluation_dataset.py), 38 tests, no database needed:
 
 - The committed dataset is valid, every type is in both sets, there are no grades, and the 20 Luganda and mixed queries carry the owner's review.
 - The same query in both sets, an English query with no text, an unknown type or field, and approval by a machine are all refused.
