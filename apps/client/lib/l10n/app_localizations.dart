@@ -688,6 +688,60 @@ abstract class AppLocalizations {
   /// **'Results for \"{query}\"'**
   String searchResultsFor(String query);
 
+  /// No description provided for @searchDescribeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Search movies, series and VJs'**
+  String get searchDescribeLabel;
+
+  /// Shown only while the server says search understands descriptions (AI search).
+  ///
+  /// In en, this message translates to:
+  /// **'Search movies, series, VJs or describe what you want to watch…'**
+  String get searchDescribeHint;
+
+  /// No description provided for @searchDescribeIdleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find something to watch'**
+  String get searchDescribeIdleTitle;
+
+  /// No description provided for @searchDescribeIdleMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a title, a VJ\'s name, or a few words about what you\'d like to watch.'**
+  String get searchDescribeIdleMessage;
+
+  /// No description provided for @searchExamplesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Try'**
+  String get searchExamplesLabel;
+
+  /// No description provided for @searchExampleFunny.
+  ///
+  /// In en, this message translates to:
+  /// **'a funny family movie'**
+  String get searchExampleFunny;
+
+  /// No description provided for @searchExampleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'action with car chases'**
+  String get searchExampleAction;
+
+  /// No description provided for @searchExampleLove.
+  ///
+  /// In en, this message translates to:
+  /// **'a love story'**
+  String get searchExampleLove;
+
+  /// No description provided for @searchDescribeNoneMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in VeloraUG matches \"{query}\". Try a title, a VJ\'s name, or other words for the story.'**
+  String searchDescribeNoneMessage(String query);
+
   /// No description provided for @signedOutTitle.
   ///
   /// In en, this message translates to:

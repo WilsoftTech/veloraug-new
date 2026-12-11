@@ -8,6 +8,7 @@ class VeloraSearchField extends StatefulWidget {
   const VeloraSearchField({
     super.key,
     this.label,
+    this.hint,
     this.controller,
     this.onChanged,
     this.onSubmitted,
@@ -16,6 +17,9 @@ class VeloraSearchField extends StatefulWidget {
 
   /// Defaults to "Search titles and VJs".
   final String? label;
+
+  /// Shown in the empty box once it has focus.
+  final String? hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -56,6 +60,7 @@ class _VeloraSearchFieldState extends State<VeloraSearchField> {
           onSubmitted: widget.onSubmitted,
           decoration: InputDecoration(
             labelText: widget.label ?? context.l10n.searchLabel,
+            hintText: widget.hint,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: showClear
                 ? IconButton(
