@@ -25,7 +25,7 @@ from app.playback import Granter
 from app.ratelimit import RateLimiter
 from app.request_budget import RequestBudget
 from app.routes import router
-from app.search import Searcher
+from app.search import Searcher, read_names
 from app.search_index import Indexer
 from app.settings_routes import router as settings_router
 from app.tmdb import TmdbClient
@@ -35,6 +35,17 @@ from app.voucher_routes import router as voucher_router
 
 logger = logging.getLogger("veloraug.db")
 catalogue_logger = logging.getLogger("veloraug.catalogue")
+
+
+def _names_reader(database: Database):
+    """Published titles and VJ names, for search's title bypass. Read as
+    the API's role: published only."""
+
+    def read() -> set[str]:
+        with database.anonymous() as conn:
+            return read_names(conn)
+
+    return read
 
 
 def create_app(
@@ -120,6 +131,11 @@ def create_app(
             mode=settings.semantic_search_mode,
             min_length=settings.semantic_search_min_length,
             min_similarity=settings.semantic_search_min_similarity,
+            cache_size=settings.semantic_search_cache_size,
+            names=_names_reader(database) if database is not None else None,
+            # A search waiting on someone else's identical query waits no
+            # longer than its own request to OpenAI would have.
+            shared_wait_seconds=settings.embedding_query_timeout_seconds + 0.5,
         )
 
     queue = None

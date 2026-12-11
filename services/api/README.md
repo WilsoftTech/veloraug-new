@@ -131,7 +131,7 @@ Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_REA
 | `VELORAUG_SEMANTIC_SEARCH_MODE` | `hybrid` | `lexical` (typo-tolerant titles and synopsis words, no OpenAI), `semantic` or `hybrid`. See [04-hybrid-search.md](../../docs/ai-search/04-hybrid-search.md) |
 | `VELORAUG_SEMANTIC_SEARCH_MIN_LENGTH` | `4` | Shorter queries are searched by title and VJ name only |
 | `VELORAUG_SEMANTIC_SEARCH_MIN_SIMILARITY` | `0.25` | How alike (cosine, 0 to 1) a title must be to the query to be found by meaning. A first guess, measured in Phase 10 |
-| `VELORAUG_SEMANTIC_SEARCH_CACHE_SIZE` | `2000` | Query embeddings kept in memory. `0` turns the cache off |
+| `VELORAUG_SEMANTIC_SEARCH_CACHE_SIZE` | `2000` | Query embeddings kept in memory for 24 hours, about 6 KB each at 1,536 dimensions. `0` turns the cache off. See [05-query-guards.md](../../docs/ai-search/05-query-guards.md) |
 | `VELORAUG_OPENAI_API_KEY` | None | **Secret.** Needed when the indexer is on, or search is on in `semantic` or `hybrid` mode. A project key limited to embeddings |
 | `VELORAUG_OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | The embedding model |
 | `VELORAUG_OPENAI_EMBEDDING_DIMENSIONS` | `1536` | Vector length. At most 1,536 for the small model |
