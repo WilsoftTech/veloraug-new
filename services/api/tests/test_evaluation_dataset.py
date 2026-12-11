@@ -394,3 +394,12 @@ def test_a_removed_edition_stays_marked(copy):
 def test_the_command_line_validates(capsys):
     assert evaltool.main(["--dataset", str(DATASET), "validate"]) == 0
     assert "valid" in capsys.readouterr().out
+
+
+def test_a_sheet_refuses_a_database_missing_most_titles():
+    dataset = evaltool.load(DATASET)
+    seven = [{"edition_id": e["edition_id"]} for e in dataset.catalogue[:7]]
+    with pytest.raises(evaltool.DatasetError, match="only 7 of the snapshot's 210"):
+        evaltool.check_same_catalogue(dataset, seven)
+    everything = [{"edition_id": e["edition_id"]} for e in dataset.catalogue]
+    evaltool.check_same_catalogue(dataset, everything)
