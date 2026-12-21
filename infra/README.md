@@ -83,6 +83,33 @@ One Oracle server, ARM64, Ubuntu 24.04, in Frankfurt, runs [`compose.prod.yaml`]
 
 [`server-setup.sh`](server-setup.sh) makes all of these once. It's safe to run again: it never overwrites a settings file.
 
+### The media volume
+
+`uploads`, `output` and `converter` aren't on the boot disk. They are bind mounts of `/mnt/veloraug-media/{uploads,output,converter}`, on a 500 GB block volume mounted at `/mnt`. Docker won't start unless they are in place: a systemd drop-in runs `veloraug-storage-check` first, which checks the volume's UUID and each bind mount. Without that, tusd would write uploads to the boot disk, and the worker would see an empty queue folder.
+
+| On the server | Copy in the repo |
+| --- | --- |
+| `/usr/local/sbin/veloraug-storage-check` | [`storage/veloraug-storage-check`](storage/veloraug-storage-check) |
+| `/etc/systemd/system/docker.service.d/veloraug-storage.conf` | [`storage/veloraug-storage.conf`](storage/veloraug-storage.conf) |
+| The media lines of `/etc/fstab` | [`storage/fstab.veloraug`](storage/fstab.veloraug) |
+
+The copies are byte-for-byte production's, as of 30 November 2026, with production's volume UUID. [`storage/install.sh`](storage/install.sh) uses them:
+
+```bash
+bash infra/storage/install.sh --verify                  # read-only: does this server match the repo?
+bash infra/storage/install.sh --uuid <volume UUID>      # set up a new or rebuilt server
+bash infra/storage/install.sh --uuid <UUID> --marker    # also write the worker's volume markers
+```
+
+When setting up, it:
+- finds the file system by UUID, and stops unless it is ext4. **It never formats:** a new, empty volume is formatted by hand;
+- adds the fstab lines that are missing, after copying `/etc/fstab`. It stops if a mount point is already there with other settings;
+- creates the folders as 1000:1000, mode 750, and mounts them. It stops if an unmounted folder already has files in it, since mounting over them would hide them;
+- installs the guard and the drop-in, and stops if a different version is already there;
+- runs the guard. It never restarts Docker: the guard applies from Docker's next start.
+
+Change the server's files only through the repo: edit the copy, merge, then compare with `--verify`. The script was tested end to end in a privileged container, against a loop-mounted ext4 image. It hasn't been run on production.
+
 ### The settings files
 
 Each container gets only the files it needs. Every value is production's own: never copy development's keys, which are separate on purpose.
@@ -90,7 +117,8 @@ Each container gets only the files it needs. Every value is production's own: ne
 | File | Read by | What goes in it |
 | --- | --- | --- |
 | `api.env` | `api` | As [`services/api/.env.example`](../services/api/.env.example), with production values: `VELORAUG_ALLOWED_ORIGINS=["https://app.veloraug.com"]`, the default branch's Neon Auth URL and client IDs, `veloraug_app`'s and `veloraug_editor`'s pooled connections to the default branch, the production signing key, `VELORAUG_MEDIA_GATEWAY_URL=https://media.veloraug.com`, `VELORAUG_PUBLIC_API_URL=https://api.veloraug.com`, for gift vouchers' emails `VELORAUG_RESEND_API_KEY` (secret, sending access only), `VELORAUG_EMAIL_FROM=VeloraUG <noreply@veloraug.com>` (veloraug.com is verified in Resend) and `VELORAUG_PUBLIC_APP_URL=https://app.veloraug.com`, and `VELORAUG_PASSES_REQUIRED`: `true` for the paid service, `false` only for an approved free pilot. Production refuses to start without it. `VELORAUG_ENVIRONMENT=production` is set by the Compose file |
-| `media.env` | `media-hooks`, `media-worker` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch |
+| `media.env` | `media-hooks`, `media-worker`, `media-watchdog` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch. Also the optional `VELORAUG_MEDIA_*` worker, admission and cleanup settings in [the runbook](../docs/operations/MEDIA_STORAGE_RUNBOOK.md) |
+| `alerts.env` (optional) | `media-worker`, `media-watchdog` | `VELORAUG_ALERT_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USERNAME`, `_SMTP_PASSWORD`, `_EMAIL_FROM` and `_EMAIL_TO`, for storage alerts by email. Without it, alerts are only logged |
 | `r2.env` | `media-worker` | `VELORAUG_R2_ENDPOINT`, `VELORAUG_R2_BUCKET=veloraug`, and a key pair that can write that bucket only |
 | `tunnel.env` | `cloudflared` | `TUNNEL_TOKEN=`, from the tunnel's page in the Cloudflare dashboard |
 
@@ -165,7 +193,7 @@ Install pre-commit and run `pre-commit install` to scan staged changes with the 
 
 Trivy scans the API and worker images for HIGH and CRITICAL vulnerabilities and fails on any that has a fixed version, so a fix released upstream turns the check red until the images take it. It doesn't fail on those with no fixed version yet (`ignore-unfixed`): rebuilding can't remove them.
 
-Both images are built on [Wolfi](https://github.com/wolfi-dev), a minimal Linux for containers whose packages are patched within days, instead of Debian. They carry Python 3.13 and, in the worker's, FFmpeg, and none of the system tools the services never use (util-linux, mount, login, systemd libraries, perl). The base image is pinned by digest, for amd64 and arm64, and each build runs `apk upgrade`, so fixes reach production at the next `deploy.sh`. Packages are installed with pip in a first build stage, so pip isn't in the final images. The `veloraug` user keeps UID and GID 999, as the payment queue's volume expects.
+Both images are built on [Wolfi](https://github.com/wolfi-dev), a minimal Linux for containers whose packages are patched within days, instead of Debian. They carry Python 3.13 and, in the worker's, FFmpeg, and none of the system tools the services never use (util-linux, mount, login, systemd libraries, perl). The base image is pinned by digest, for amd64 and arm64, and each build drops the exact versions `wolfi-base` pins in `/etc/apk/world`, then runs `apk upgrade`, so fixes reach production at the next `deploy.sh`. Without that first step the upgrade did nothing: until 21 December 2026 every image kept the base's own packages, which is how glibc 2.44-r31 (CVE-2026-136270, fixed in r34) stayed in production. Packages are installed with pip in a first build stage, so pip isn't in the final images. The `veloraug` user keeps UID and GID 999, as the payment queue's volume expects.
 
 Moved on 2 December 2026, when the Debian images had 53 findings (API) and 392 (worker, 10 critical, mostly FFmpeg 7.1.5), none of them fixed by Debian yet. The Wolfi images had none at any severity. The worker runs FFmpeg on uploaded files inside the media converter, which has no network, a read-only filesystem and no capabilities, which limits what a malicious file could reach. To list every finding, including those with no fix, run Trivy without `--ignore-unfixed` on a built image. To move the base forward, replace the digest in both Dockerfiles with the current one of `cgr.dev/chainguard/wolfi-base:latest` (`docker buildx imagetools inspect cgr.dev/chainguard/wolfi-base:latest`).
 
@@ -213,6 +241,16 @@ $env:VELORAUG_COPY_TO_DATABASE_URL = Read-Host "Production owner connection"
 ```
 
 The R2 keys in `services/api/.env.r2` must be able to read `veloraug-dev` and write `veloraug` for the copy. It refuses the same database twice, and databases at different migrations. Each film's files are checked by size before its rows are added, and a film already on production is skipped, so it can be run again safely.
+
+### What can leave the development bucket
+
+`veloraug-dev` is billed every month like production. A film not yet copied may exist nowhere else, since originals aren't kept. [`dev_bucket_check.py`](../services/api/scripts/dev_bucket_check.py) says which of its files are safe to remove. It uses the same two connections, opens both databases read-only, only lists R2, and changes nothing:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\dev_bucket_check.py --out safe.txt
+```
+
+A file is **safe** only if production has it with the same size and production's database has its film ready. One missing file keeps the whole film. Old originals in Infrequent Access whose film is ready are listed apart as **original**. Films not yet copied are **keep**, test editions **test**, and files no row names **unknown**. `--out` writes the safe keys, one a line. Removing them stops those films playing in development only.
 
 ## Oracle images must support ARM64
 

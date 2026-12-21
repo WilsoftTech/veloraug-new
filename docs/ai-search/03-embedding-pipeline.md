@@ -181,7 +181,7 @@ It embeds one fixed sentence, about 10 tokens or USD 0.0000002, and prints the m
 
 ### What it does
 
-It keeps `search_documents` (migration 0029) in step with the published catalogue:
+It keeps `search_documents` (migration 0033) in step with the published catalogue:
 
 - **A new title** gets a row and a vector.
 - **A title whose details change** gets a new vector.
@@ -317,7 +317,7 @@ About 200 titles × about 140 tokens = **about 28,000 tokens = USD 0.0006**. A r
 
 ### Applying it on development
 
-This needs 0029 on `development` first (see [02-database-design.md](02-database-design.md#applying-it)) and a **development** OpenAI key (decision D6). With both:
+This needs 0033 on `development` first (see [02-database-design.md](02-database-design.md#applying-it)) and a **development** OpenAI key (decision D6). With both:
 
 1. `status` and `dry-run --show 2`: check the texts look right. Free.
 2. `backfill`: read the estimate. Then `backfill --yes`: about USD 0.0006.

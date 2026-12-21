@@ -6,7 +6,10 @@ The database tests run on a real local Postgres, as veloraug_media. Skipped
 without one: see tests/db_support.py.
 """
 
+import hashlib
 import os
+import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -42,28 +45,81 @@ MASTER = """#EXTM3U
 
 
 class FakeBucket:
-    """Keeps what was uploaded: key -> (bytes, content type, cache, class)."""
+    """Keeps what was uploaded: key -> (bytes, content type, cache, class).
 
-    def __init__(self, wrong_size_for: str | None = None, fail_uploads: int = 0):
+    Like R2: an object sent in one request has the MD5 of what was stored as
+    its ETag; one sent in parts (multipart_threshold or larger) has an ETag
+    that isn't one. Faults to inject: a short copy (wrong_size_for), a copy
+    of the right size with one byte changed (corrupt), an object that
+    vanishes from the listing (drop), and an ETag that isn't an MD5
+    (odd_etags), as some S3 services give."""
+
+    def __init__(
+        self,
+        wrong_size_for: str | None = None,
+        fail_uploads: int = 0,
+        corrupt: str | None = None,
+        drop: str | None = None,
+        multipart_threshold: int = 64 * 1024**2,
+        odd_etags: bool = False,
+    ):
         self.objects: dict[str, tuple[bytes, str, str | None, str]] = {}
+        self.metadata: dict[str, dict] = {}
         self.order: list[str] = []
         self.wrong_size_for = wrong_size_for
         self.fail_uploads = fail_uploads
+        self.corrupt = corrupt
+        self.drop = drop
+        self.multipart_threshold = multipart_threshold
+        self.odd_etags = odd_etags
+        self.ranges_read = 0
 
-    def upload(self, path, key, content_type, cache_control=None, infrequent=False):
+    def upload(
+        self,
+        path,
+        key,
+        content_type,
+        cache_control=None,
+        infrequent=False,
+        sha256=None,
+    ):
         if self.fail_uploads:
             self.fail_uploads -= 1
             raise ConnectionError("R2 hung up")
         data = Path(path).read_bytes()
         if self.wrong_size_for and key.endswith(self.wrong_size_for):
             data = data[:-1]
+        if self.corrupt and key.endswith(self.corrupt) and data:
+            middle = len(data) // 2
+            data = data[:middle] + bytes([data[middle] ^ 0xFF]) + data[middle + 1 :]
         cls = "STANDARD_IA" if infrequent else "STANDARD"
         self.objects[key] = (data, content_type, cache_control, cls)
+        self.metadata[key] = {"sha256": sha256} if sha256 else {}
         self.order.append(key)
 
     def size(self, key):
         found = self.objects.get(key)
         return len(found[0]) if found else None
+
+    def list(self, prefix):
+        found = {}
+        for key, (data, *_) in self.objects.items():
+            if not key.startswith(prefix):
+                continue
+            if self.drop and key.endswith(self.drop):
+                continue
+            if self.odd_etags:
+                etag = "0x8DCC7E4AF1A2B3C"
+            elif len(data) >= self.multipart_threshold:
+                etag = hashlib.md5(b"parts", usedforsecurity=False).hexdigest() + "-2"
+            else:
+                etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
+            found[key] = (len(data), etag)
+        return found
+
+    def read_range(self, key, start, length):
+        self.ranges_read += 1
+        return self.objects[key][0][start : start + length]
 
     def download(self, key, path):
         Path(path).write_bytes(self.objects[key][0])
@@ -82,6 +138,22 @@ class FakeBucket:
         return len(keys)
 
 
+def playlist(index: int, chunks: int = 3) -> str:
+    """A quality's playlist as FFmpeg writes it for fMP4 HLS."""
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:7",
+        "#EXT-X-TARGETDURATION:6",
+        "#EXT-X-MEDIA-SEQUENCE:0",
+        "#EXT-X-PLAYLIST-TYPE:VOD",
+        "#EXT-X-INDEPENDENT-SEGMENTS",
+        f'#EXT-X-MAP:URI="init_{index}.mp4"',
+    ]
+    for n in range(chunks):
+        lines += ["#EXTINF:6.000000,", f"seg_{n:05d}.m4s"]
+    return "\n".join([*lines, "#EXT-X-ENDLIST", ""])
+
+
 def converted(output: Path, uploads: Path, original_id, qualities=("360p", "720p")):
     """The files FFmpeg and tusd leave for one original."""
     out = output / str(original_id)
@@ -90,7 +162,7 @@ def converted(output: Path, uploads: Path, original_id, qualities=("360p", "720p
         (out / name / f"init_{index}.mp4").write_bytes(os.urandom(700))
         for n in range(3):
             (out / name / f"seg_{n:05d}.m4s").write_bytes(os.urandom(1000 + n))
-        (out / name / "index.m3u8").write_text("#EXTM3U\n")
+        (out / name / "index.m3u8").write_text(playlist(index))
         (out / name / "download.mp4").write_bytes(os.urandom(4000))
     (out / "master.m3u8").write_text(MASTER)
     (uploads / str(original_id)).write_bytes(os.urandom(5000))
@@ -177,6 +249,56 @@ def test_the_r2_store_sets_types_cache_and_infrequent_access(monkeypatch, tmp_pa
         "StorageClass": "STANDARD_IA",
     }
     assert store.client.meta.endpoint_url == "https://abc123.r2.cloudflarestorage.com"
+
+
+def test_r2_deletes_only_inside_one_originals_folder(monkeypatch):
+    store = R2Store(
+        R2Settings(
+            endpoint="https://abc123.r2.cloudflarestorage.com",
+            bucket="veloraug-dev",
+            access_key_id="id",
+            secret_access_key="secret",
+        )
+    )
+    listed, deleted = [], []
+
+    class Pages:
+        def paginate(self, Bucket, Prefix):
+            listed.append(Prefix)
+            return [{"Contents": [{"Key": Prefix + "x"}]}]
+
+    monkeypatch.setattr(store.client, "get_paginator", lambda name: Pages())
+    monkeypatch.setattr(
+        store.client, "delete_objects", lambda **kwargs: deleted.append(kwargs)
+    )
+    item, original = uuid.uuid4(), uuid.uuid4()
+    allowed = [
+        f"movies/{item}/{original}/",
+        f"originals/{original}",
+        f"checks/{uuid.uuid4()}/",
+    ]
+    for prefix in allowed:
+        assert store.delete_prefix(prefix) == 1
+
+    refused = [
+        "",
+        "movies/",
+        f"movies/{item}/",
+        f"movies/{item}/{original}",  # no slash: would reach <original>abc
+        f"movies/{item}/../{original}/",
+        f"movies/{item}/{original}/360p/",
+        f"movies/{item}/{str(original).upper()}/",
+        "originals/",
+        f"originals/{original}/../",
+        "checks/",
+        None,
+    ]
+    for prefix in refused:
+        with pytest.raises(ValueError):
+            store.delete_prefix(prefix)
+    # Nothing outside the allowed folders was even listed.
+    assert listed == allowed
+    assert len(deleted) == 3
 
 
 # --- On a real Postgres ------------------------------------------------------
@@ -295,7 +417,8 @@ def test_publishing_uploads_everything_in_order_and_marks_it_ready(
     heights = [(h, w, b) for h, w, b, _ in qualities_of(owner_url, original_id)]
     assert heights == [(360, 640, 895245), (720, 1280, 2914299)]
     # A quality's size is what is streamed, not the download file as well.
-    streamed = 700 + 1000 + 1001 + 1002 + len("#EXTM3U" + os.linesep)
+    index = len(bucket.objects[f"{prefix}/360p/index.m3u8"][0])
+    streamed = 700 + 1000 + 1001 + 1002 + index
     sizes = [size for *_, size in qualities_of(owner_url, original_id)]
     assert sizes == [streamed, streamed]
     assert not (output / str(original_id)).exists()
@@ -510,3 +633,101 @@ def test_a_file_that_cant_be_deleted_keeps_its_original_removing(
     (uploads / str(original_id)).rmdir()
     publisher.remove(original_id)
     assert state_of(owner_url, original_id)[0] == "removed"
+
+
+class SlowBucket(FakeBucket):
+    """A FakeBucket whose uploads take a moment, and which notes how many
+    were under way at once, overall and for large files."""
+
+    def __init__(self, fail_on: str | None = None, **options):
+        super().__init__(**options)
+        self.lock = threading.Lock()
+        self.now = self.most = self.large_now = self.large_most = 0
+        self.fail_on = fail_on
+
+    def upload(self, path, key, content_type, **options):
+        large = Path(path).stat().st_size >= self.multipart_threshold
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            if large:
+                self.large_now += 1
+                self.large_most = max(self.large_most, self.large_now)
+        try:
+            time.sleep(0.02)
+            if self.fail_on and key.endswith(self.fail_on):
+                raise ConnectionError("R2 hung up")
+            super().upload(path, key, content_type, **options)
+        finally:
+            with self.lock:
+                self.now -= 1
+                if large:
+                    self.large_now -= 1
+
+
+@needs_database
+def test_files_go_up_several_at_a_time_with_playlists_after_them(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    # download.mp4, 4000 bytes, counts as large here: it goes up in parts.
+    bucket = SlowBucket(multipart_threshold=2000)
+    heard = []
+
+    Publisher(media_database, bucket, uploads, output, upload_workers=4).publish(
+        original_id, on_progress=heard.append
+    )
+
+    assert 1 < bucket.most <= 4
+    assert bucket.large_most == 1
+    prefix = f"movies/{movie}/{original_id}"
+    keys = bucket.order
+    assert len(keys) == 2 * 6 + 1
+    assert all(k.endswith("download.mp4") for k in keys[:2])
+    playlists = [i for i, k in enumerate(keys) if k.endswith("index.m3u8")]
+    others = [i for i, k in enumerate(keys[:-1]) if not k.endswith("index.m3u8")]
+    assert max(others) < min(playlists)
+    assert keys[-1] == f"{prefix}/master.m3u8"
+    # Every object checked against what R2 stored, as before.
+    assert state_of(owner_url, original_id) == ("ready", None)
+    assert len(heard) == 2 * 6 + 1 and heard == sorted(heard)
+
+
+@needs_database
+def test_one_upload_worker_sends_one_file_at_a_time(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    bucket = SlowBucket()
+
+    Publisher(media_database, bucket, uploads, output, upload_workers=1).publish(
+        original_id
+    )
+
+    assert bucket.most == 1
+    assert state_of(owner_url, original_id) == ("ready", None)
+
+
+@needs_database
+def test_a_failed_upload_stops_the_rest_and_sends_no_playlist(
+    owner_url, media_database, folders, movie, quiet_queue
+):
+    uploads, output = folders
+    original_id = waiting_original(owner_url, movie)
+    converted(output, uploads, original_id)
+    bucket = SlowBucket(fail_on="360p/seg_00001.m4s")
+
+    with pytest.raises(ConnectionError):
+        Publisher(media_database, bucket, uploads, output, upload_workers=2).publish(
+            original_id
+        )
+
+    assert not any(k.endswith(".m3u8") for k in bucket.objects)
+    # Not every chunk was started: the rest were called off.
+    assert len(bucket.objects) < 2 * 5 - 1
+    assert state_of(owner_url, original_id)[0] == "publishing"
+    assert (output / str(original_id) / "master.m3u8").exists()
