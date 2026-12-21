@@ -420,7 +420,7 @@ One branch and one PR per phase. Each PR waits for review, as before.
 | Phase | Deliverable | Touches | Needs |
 | --- | --- | --- | --- |
 | 1 | `app/embeddings.py`: provider protocol, OpenAI provider (timeouts, bounded retries with jitter, 429 handling, token usage), mock provider, cost estimate; settings and validation; unit tests | API code, requirements | Decision D2 |
-| 2 | Migration 0029: `vector`, `pg_trgm`, `search_documents`, `ai_usage_days`, RLS, indexes. Tested up and down on a fresh development branch; CI image with pgvector | migrations, CI | Owner runs it on development |
+| 2 | Migration 0033 (written as 0029; renumbered when the media migrations took 0029–0032): `vector`, `pg_trgm`, `search_documents`, `ai_usage_days`, RLS, indexes. Tested up and down on a fresh development branch; CI image with pgvector | migrations, CI | Owner runs it on development |
 | 3 | Document builder, indexer thread, CLI (`status`, `dry-run`, `backfill`, `reindex`, `retry-failed`), hash deduplication, failure backoff; tests with the mock provider | API code | A paid OpenAI key **for development** (about 1 cent) |
 | 4 | Hybrid search in `viewer.list_editions`: exact tier, trigram, full-text, vector, RRF, the three modes, stable pagination; authorisation tests | API code | — |
 | 5 | Cache, circuit breaker, title bypass, personal-pattern filter, in-flight deduplication of identical requests | API code | — |

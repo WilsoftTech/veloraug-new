@@ -114,6 +114,8 @@ def target_url(owner_url, app_url):
         admin.execute(f"drop database if exists {TARGET} with (force)")
         admin.execute(f"create database {TARGET} owner {OWNER}")
     with psycopg.connect(url_for(*admin_credentials(), TARGET)) as admin_db:
+        # As Neon allows the owner, and db_support does for the first one.
+        admin_db.execute("create extension if not exists vector with schema public")
         admin_db.execute("create schema neon_auth")
         admin_db.execute("create table neon_auth.users_sync (id text, email text)")
         admin_db.execute(
