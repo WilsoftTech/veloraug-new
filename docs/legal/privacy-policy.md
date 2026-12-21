@@ -1,12 +1,12 @@
 # VeloraUG Privacy Policy
 
-**Draft for the owner's review: not yet published.** Text in [square brackets] must be filled in or confirmed before this goes live.
+**Draft for the owner's review: not yet published.** The only blank left is the publication date.
 
 **Last updated:** [date of publication]
 
 VeloraUG is an app for watching and downloading Luganda VJ-translated movies and series, on the web and on Android. This policy explains what personal information we collect, why, who else handles it, how long we keep it, and the choices you have.
 
-VeloraUG is run by [legal name of the business or person], [postal address], Uganda ("we", "us"). For any privacy question or request, write to **[privacy contact email]** or call [support phone].
+VeloraUG is run by **Wilsoft Labs**, Uganda ("we", "us"). For any privacy question or request, write to **info@wilsoftlabs.com** or call **0782 622 950** (+256 782 622 950).
 
 We handle personal data in line with Uganda's Data Protection and Privacy Act, 2019.
 
@@ -99,10 +99,10 @@ Some of these companies store or process data outside Uganda, for example in the
 | Data | How long |
 |---|---|
 | Account, watch history, watch list, devices | Until you delete them or your account |
-| Payments and passes | [7] years, for financial records the law requires, even after you delete your account |
-| Security records | [12 months] |
+| Payments and passes | 5 years after the end of the financial year they belong to, as Uganda's tax law requires for business records, even after you delete your account |
+| Security records | 12 months |
 | Search text | Not kept. OpenAI may keep it for up to 30 days, as above |
-| Voucher records | [owner to confirm] |
+| Voucher records | An unused voucher: until it expires or is cancelled. A used voucher: as long as the pass it gave, like other pass records |
 
 ---
 
@@ -115,7 +115,7 @@ You can:
 - **Delete your account** in the app, with **Delete my account**. You'll be asked to sign in again to confirm.
   - This removes your profile, watch history, watch list and notification records, and signs out every device.
   - Payment and pass records are kept for the time in section 5, because the law requires it.
-- **Ask for a copy** of your personal data, ask us to stop using it, or object to how we use it, by writing to [privacy contact email]. We will reply within [30] days.
+- **Ask for a copy** of your personal data, ask us to stop using it, or object to how we use it, by writing to info@wilsoftlabs.com. We will reply within 30 days.
 
 If you are not satisfied with our answer, you can complain to Uganda's **Personal Data Protection Office** (pdpo.go.ug).
 
@@ -133,7 +133,7 @@ No service can be completely secure. If a breach affects your personal data, we 
 
 ## 8. Children
 
-VeloraUG is meant for people aged [18] and over. Some titles carry an age rating. We don't knowingly collect data from children under [18]. If you believe a child has created an account, contact us and we will delete it.
+VeloraUG is meant for people aged 18 and over. Some titles carry an age rating. We don't knowingly collect data from children under 18. If you believe a child has created an account, contact us and we will delete it.
 
 ---
 
@@ -145,7 +145,6 @@ When we change this policy, we will update the date at the top. If a change is i
 
 ## 10. Contact
 
-[Legal name]
-[Postal address]
-Email: [privacy contact email]
-Phone: [support phone]
+Wilsoft Labs, Uganda
+Email: info@wilsoftlabs.com
+Phone: 0782 622 950 (+256 782 622 950)
