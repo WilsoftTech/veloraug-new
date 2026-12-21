@@ -22,6 +22,7 @@ from app.config import Settings
 from app.db import Database
 from app.embeddings import EmbeddingError, MockEmbeddings
 from app.main import create_app
+from app.query_vectors import as_float32
 from app.search import (
     EXACT_TITLE,
     EXACT_VJ,
@@ -167,7 +168,9 @@ def test_a_query_is_embedded_once():
     mock = MockEmbeddings()
     vector = Searcher(mock).query_vector("prison escape")
     assert mock.calls == [("query", 1)]
-    assert vector == QueryVector(mock.vector("prison escape"), "mock-embedding", 64)
+    assert vector == QueryVector(
+        as_float32(mock.vector("prison escape")), "mock-embedding", 64
+    )
 
 
 @pytest.mark.parametrize("code", ["timeout", "unreachable", "rate_limited", "refused"])

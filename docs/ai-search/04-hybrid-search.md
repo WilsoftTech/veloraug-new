@@ -188,10 +188,10 @@ These are later phases. **Don't switch search on in production in `semantic` or 
 
 | Missing | Why it matters | Phase |
 | --- | --- | --- |
-| Query cache | Each search for the same words pays again (a tiny amount) and waits again | 5 |
-| Circuit breaker | During an outage, every search waits the full 1.5 s before falling back | 5 |
-| Title bypass | `fast x` is embedded although the exact tier answers it | 5 |
-| Personal-pattern filter | A query holding an email or a phone number would be sent to OpenAI | 5 |
+| Query cache | Each search for the same words pays again (a tiny amount) and waits again | 5 (done: [05-query-guards.md](05-query-guards.md)) |
+| Circuit breaker | During an outage, every search waits the full 1.5 s before falling back | 5 (done) |
+| Title bypass | `fast x` is embedded although the exact tier answers it | 5 (done) |
+| Personal-pattern filter | A query holding an email or a phone number would be sent to OpenAI | 5 (done) |
 | Budget enforcement | Only the process's own counter, no hard stop | 6 |
 | Log events, correlation ID, contract tests | — | 7 |
 | A tuned similarity floor, and `english` against `simple` | 0.25 is a guess | 10 |
