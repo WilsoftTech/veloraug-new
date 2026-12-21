@@ -32,6 +32,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import audit
 from app.db import Database, DatabaseUnavailable
+from app.media_admission import AdmissionPolicy, AdmissionSettings, decide, gather
 from app.upload_keys import key_hash
 
 MEDIA_ROLE = "veloraug_media"
@@ -120,10 +121,58 @@ def clean_filename(metadata: Any) -> str | None:
     return name[:MAX_FILENAME] or None
 
 
+class _Refusal(Exception):
+    """Raised inside pre-create's transaction so the key's claim rolls back."""
+
+    def __init__(self, answer: dict[str, Any]) -> None:
+        self.answer = answer
+
+
 class Hooks:
-    def __init__(self, database: Database, max_bytes: int = MAX_UPLOAD_BYTES) -> None:
+    def __init__(
+        self,
+        database: Database,
+        max_bytes: int = MAX_UPLOAD_BYTES,
+        admission: AdmissionPolicy | None = None,
+    ) -> None:
         self.database = database
         self.max_bytes = max_bytes
+        self.admission = admission or AdmissionPolicy()
+
+    def _admit(self, conn, size: int, original_id: uuid.UUID) -> None:
+        """Disk-aware admission, in pre-create's transaction, after the key is
+        claimed. A refusal raises _Refusal, which rolls the claim back, so
+        the key can be used again later. See app/media_admission.py."""
+        policy = self.admission
+        if policy.mode == "off":
+            return
+        snapshot, paused = gather(conn, size)
+        decision = decide(policy, size, snapshot, paused)
+        # The projected free space only: never who uploads, or what.
+        detail = dict(free_bytes=decision.projected_free_bytes)
+        if decision.admit:
+            if decision.level != "normal":
+                audit.event(
+                    "upload.admission_" + decision.level,
+                    level=logging.WARNING,
+                    **detail,
+                )
+            return
+        if policy.mode == "enforce" or decision.level == "paused":
+            audit.event("upload.refused", reason=decision.reason, **detail)
+            logger.info("upload refused: %s", decision.reason)
+            raise _Refusal(refuse(decision.status, decision.message))
+        audit.event(
+            "upload.admission_would_refuse",
+            level=logging.WARNING,
+            reason=decision.reason,
+            **detail,
+        )
+        logger.warning(
+            "upload %s admitted, but enforcement would refuse it: %s",
+            original_id,
+            decision.reason,
+        )
 
     def handle(self, body: Any) -> dict[str, Any]:
         if not isinstance(body, dict) or not isinstance(body.get("Event"), dict):
@@ -196,6 +245,7 @@ class Hooks:
                     logger.info("upload refused: the key doesn't work")
                     return refuse(403, BAD_KEY)
                 key_id, item_id = claimed
+                self._admit(conn, size, original_id)
                 conn.execute(
                     """
                     insert into public.media_originals
@@ -210,6 +260,8 @@ class Hooks:
                         clean_filename(upload.get("MetaData")),
                     ),
                 )
+        except _Refusal as refusal:
+            return refusal.answer
         except DatabaseUnavailable as error:
             logger.warning("upload refused: database unavailable (%s)", error)
             return refuse(503, UNAVAILABLE)
@@ -270,8 +322,10 @@ def create_app(
     secret = settings.hook_secret.get_secret_value()
     authorization = "Basic " + base64.b64encode(f"tusd:{secret}".encode()).decode()
     database = database or Database(settings.database_url.get_secret_value())
-    hooks = Hooks(database)
+    admission = AdmissionSettings().policy()
+    hooks = Hooks(database, admission=admission)
     show_log_lines()
+    logger.info("upload admission: %s", admission.mode)
     audit.configure_logging()
 
     @asynccontextmanager
