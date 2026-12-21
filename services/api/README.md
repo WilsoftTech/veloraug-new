@@ -128,10 +128,11 @@ Only `VELORAUG_DATABASE_URL`, `VELORAUG_EDITOR_DATABASE_URL`, `VELORAUG_TMDB_REA
 | `VELORAUG_SEMANTIC_SEARCH_ENABLED` | `false` | AI search. Off: search works as before and nothing is sent to OpenAI. See [docs/ai-search/](../../docs/ai-search/) |
 | `VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED` | `false` | Builds the catalogue's embeddings, so they exist before search uses them |
 | `VELORAUG_SEMANTIC_SEARCH_INDEX_INTERVAL_SECONDS` | `300` | How often the indexer looks for new or changed titles. 60 to 86,400 |
-| `VELORAUG_SEMANTIC_SEARCH_MODE` | `hybrid` | `lexical`, `semantic` or `hybrid` |
+| `VELORAUG_SEMANTIC_SEARCH_MODE` | `hybrid` | `lexical` (typo-tolerant titles and synopsis words, no OpenAI), `semantic` or `hybrid`. See [04-hybrid-search.md](../../docs/ai-search/04-hybrid-search.md) |
 | `VELORAUG_SEMANTIC_SEARCH_MIN_LENGTH` | `4` | Shorter queries are searched by title and VJ name only |
+| `VELORAUG_SEMANTIC_SEARCH_MIN_SIMILARITY` | `0.25` | How alike (cosine, 0 to 1) a title must be to the query to be found by meaning. A first guess, measured in Phase 10 |
 | `VELORAUG_SEMANTIC_SEARCH_CACHE_SIZE` | `2000` | Query embeddings kept in memory. `0` turns the cache off |
-| `VELORAUG_OPENAI_API_KEY` | None | **Secret.** Needed when either switch above is on. A project key limited to embeddings |
+| `VELORAUG_OPENAI_API_KEY` | None | **Secret.** Needed when the indexer is on, or search is on in `semantic` or `hybrid` mode. A project key limited to embeddings |
 | `VELORAUG_OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | The embedding model |
 | `VELORAUG_OPENAI_EMBEDDING_DIMENSIONS` | `1536` | Vector length. At most 1,536 for the small model |
 | `VELORAUG_EMBEDDING_BATCH_SIZE` | `32` | Catalogue texts per request |

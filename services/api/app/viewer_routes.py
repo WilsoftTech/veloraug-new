@@ -251,23 +251,26 @@ def list_editions(
     offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> EditionPage:
     """Published editions, newest first. `vj` is a VJ's slug; `q` searches
-    titles and VJ names. Needs no sign-in."""
+    titles and VJ names, and with AI search on, synopses and meaning too.
+    Needs no sign-in."""
     if q:
         request.app.state.rate_limiter.check(
             "search", "public", ratelimit.Limit(300, 60)
         )
-    with db.anonymous() as conn:
-        rows = viewer.list_editions(
-            conn,
-            limit=limit + 1,
-            offset=offset,
-            kind=kind,
-            vj=vj,
-            language=language,
-            genre=genre,
-            category=category,
-            query=q,
-        )
+    filters = dict(kind=kind, vj=vj, language=language, genre=genre, category=category)
+    searcher = getattr(request.app.state, "searcher", None)
+    if q and searcher is not None:
+        # Asked before a connection is taken: none waits on OpenAI.
+        vector = searcher.query_vector(q)
+        with db.anonymous() as conn:
+            rows = searcher.search(
+                conn, q, limit=limit + 1, offset=offset, vector=vector, **filters
+            )
+    else:
+        with db.anonymous() as conn:
+            rows = viewer.list_editions(
+                conn, limit=limit + 1, offset=offset, query=q, **filters
+            )
     refresher = request.app.state.refresher
     if refresher is not None and refresher.sweep_due():
         background.add_task(refresher.sweep)
