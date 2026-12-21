@@ -50,7 +50,7 @@ The audit planned about 120 queries to start. v1 has 129 English ones because ea
 
 The three examples the app shows when AI search is on (Phase 8: *a funny family movie*, *action with car chases*, *a love story*) are in the set. If they work badly, we'll know before viewers do.
 
-**The catalogue snapshot.** `catalogue.jsonl` lists production's 210 published editions on 11 December 2026 (not test editions). It holds each edition's id, title, VJ, year, genres and categories. Editions have the same ids on development and production (`copy_to_production.py` keeps them), so a grade means the same edition everywhere. Synopses are **not** committed: they are TMDB's text, and the labelling sheet reads them from the database when needed.
+**The catalogue snapshot.** `catalogue.jsonl` lists production's published editions (not test editions): 210 on 11 December 2026, refreshed to 216 on 21 December 2026 from a Neon branch of production, before any grading. It holds each edition's id, title, VJ, year, genres and categories. Editions have the same ids on development and production (`copy_to_production.py` keeps them), so a grade means the same edition everywhere. Synopses are **not** committed: they are TMDB's text, and the labelling sheet reads them from the database when needed.
 
 ---
 
