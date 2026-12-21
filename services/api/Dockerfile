@@ -19,7 +19,11 @@ RUN python3.13 -m venv --without-pip /opt/venv \
 
 # --- The API.
 FROM ${WOLFI}
-RUN apk upgrade --no-cache && apk add --no-cache python-3.13
+# wolfi-base pins each of its packages to an exact version in
+# /etc/apk/world (glibc-2.44=2.44-r31), and apk upgrade never moves past a
+# pin. Dropping the pins first is what lets the upgrade take Wolfi's fixes.
+RUN sed -i 's/[=<>~].*$//' /etc/apk/world \
+    && apk upgrade --no-cache && apk add --no-cache python-3.13
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \

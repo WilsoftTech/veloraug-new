@@ -1,0 +1,104 @@
+/* The privacy policy page, /privacy. The build puts tokens.css before this. */
+
+:root {
+  color-scheme: dark;
+  font-family: var(--velora-font-family);
+  line-height: 1.6;
+  color: var(--velora-color-text-secondary);
+  background: var(--velora-color-canvas);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: var(--velora-space-xl) var(--velora-space-lg) var(--velora-space-xxxl);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--velora-space-sm);
+  margin-bottom: var(--velora-space-xl);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--velora-color-text-primary);
+}
+
+.brand-suffix {
+  color: var(--velora-color-accent-text);
+}
+
+h1,
+h2,
+h3,
+strong {
+  color: var(--velora-color-text-primary);
+}
+
+h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  margin: 0 0 var(--velora-space-md);
+}
+
+h2 {
+  font-size: 1.375rem;
+  margin: var(--velora-space-xl) 0 var(--velora-space-sm);
+}
+
+h3 {
+  font-size: 1.0625rem;
+  margin: var(--velora-space-lg) 0 var(--velora-space-xs);
+}
+
+a {
+  color: var(--velora-color-accent-text);
+}
+
+a:focus-visible {
+  outline: var(--velora-stroke-focus) solid var(--velora-color-focus-ring);
+  outline-offset: 2px;
+}
+
+ul {
+  padding-left: var(--velora-space-lg);
+}
+
+li + li {
+  margin-top: var(--velora-space-xxs);
+}
+
+hr {
+  border: 0;
+  border-top: var(--velora-stroke-hairline) solid var(--velora-color-outline-subtle);
+  margin: var(--velora-space-xl) 0;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--velora-space-sm);
+  border-bottom: var(--velora-stroke-hairline) solid var(--velora-color-outline-subtle);
+}
+
+th {
+  color: var(--velora-color-text-primary);
+  background: var(--velora-color-surface);
+}
