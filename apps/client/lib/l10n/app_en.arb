@@ -276,6 +276,25 @@
       }
     }
   },
+  "searchDescribeLabel": "Search movies, series and VJs",
+  "searchDescribeHint": "Search movies, series, VJs or describe what you want to watch…",
+  "@searchDescribeHint": {
+    "description": "Shown only while the server says search understands descriptions (AI search)."
+  },
+  "searchDescribeIdleTitle": "Find something to watch",
+  "searchDescribeIdleMessage": "Type a title, a VJ's name, or a few words about what you'd like to watch.",
+  "searchExamplesLabel": "Try",
+  "searchExampleFunny": "a funny family movie",
+  "searchExampleAction": "action with car chases",
+  "searchExampleLove": "a love story",
+  "searchDescribeNoneMessage": "Nothing in VeloraUG matches \"{query}\". Try a title, a VJ's name, or other words for the story.",
+  "@searchDescribeNoneMessage": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
   "signedOutTitle": "You're signed out",
   "signedInTitle": "You're signed in",
   "signInNotSetUp": "Sign-in isn't set up in this version of the app.",

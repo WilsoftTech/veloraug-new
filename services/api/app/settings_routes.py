@@ -55,6 +55,20 @@ class Status(BaseModel):
     support_email: str
     support_phone: str
     support_whatsapp: str
+    # True while search also understands descriptions ("a funny family
+    # movie"): AI search on, in semantic or hybrid mode, with a provider.
+    # The app then invites them. Added in Phase 8 of docs/ai-search/; apps
+    # older than it ignore it.
+    search_describes: bool = False
+
+
+def search_describes(request: Request) -> bool:
+    searcher = getattr(request.app.state, "searcher", None)
+    return (
+        searcher is not None
+        and searcher.mode != "lexical"
+        and searcher.provider is not None
+    )
 
 
 def _defaults(request: Request) -> dict[str, Any]:
@@ -128,9 +142,9 @@ def change_settings(
 
 
 @router.get("/status")
-def app_status(db: AppDatabase) -> Status:
-    """Maintenance mode and support contacts, for everyone. Needs no
-    sign-in."""
+def app_status(request: Request, db: AppDatabase) -> Status:
+    """Maintenance mode, support contacts and what search understands, for
+    everyone. Needs no sign-in."""
     with db.anonymous() as conn:
         values = app_settings.safe_read(conn)
     return Status(
@@ -139,4 +153,5 @@ def app_status(db: AppDatabase) -> Status:
         support_email=values["support_email"],
         support_phone=values["support_phone"],
         support_whatsapp=values["support_whatsapp"],
+        search_describes=search_describes(request),
     )

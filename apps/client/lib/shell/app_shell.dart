@@ -224,7 +224,7 @@ class _AppShellState extends State<AppShell> {
         l.search,
         Icons.search_outlined,
         Icons.search,
-        const SearchScreen(),
+        SearchScreen(describes: _status?.searchDescribes ?? false),
       ),
       _Destination(
         AppDestination.filter,

@@ -223,6 +223,7 @@ class AppStatus {
     this.supportEmail = '',
     this.supportPhone = '',
     this.supportWhatsapp = '',
+    this.searchDescribes = false,
   });
 
   final bool maintenance;
@@ -230,6 +231,11 @@ class AppStatus {
   final String supportEmail;
   final String supportPhone;
   final String supportWhatsapp;
+
+  /// Whether search also understands descriptions ("a funny family movie"):
+  /// AI search is on. False from a server older than that, which doesn't
+  /// send it.
+  final bool searchDescribes;
 
   bool get hasSupport =>
       supportEmail.isNotEmpty ||
@@ -446,7 +452,8 @@ class CatalogueApi {
     ];
   }
 
-  /// Maintenance mode and support contacts. Needs no sign-in.
+  /// Maintenance mode, support contacts and what search understands. Needs
+  /// no sign-in.
   Future<AppStatus> status() async {
     final json = await _getObject('/api/v1/status');
     String text(String key) => json[key] is String ? json[key]! as String : '';
@@ -456,6 +463,7 @@ class CatalogueApi {
       supportEmail: text('support_email'),
       supportPhone: text('support_phone'),
       supportWhatsapp: text('support_whatsapp'),
+      searchDescribes: json['search_describes'] == true,
     );
   }
 

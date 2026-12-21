@@ -20,8 +20,16 @@ const Duration searchDelay = Duration(milliseconds: 300);
 enum _Phase { idle, loading, ready, failed }
 
 /// Searches VeloraUG's editions by title or VJ name, as the person types.
+///
+/// When [describes] is true, the server's AI search also understands
+/// descriptions, so the screen invites them, with examples to tap. When it
+/// is false (the server's default), the screen says only what plain search
+/// can do: it never promises what the server won't deliver.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.describes = false});
+
+  /// From the server's status: search understands descriptions.
+  final bool describes;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -61,6 +69,14 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     _timer = Timer(searchDelay, () => _search(query));
+  }
+
+  /// Fills the box with an example and searches it at once.
+  void _tryExample(String example) {
+    _timer?.cancel();
+    _controller.text = example;
+    _controller.selection = TextSelection.collapsed(offset: example.length);
+    _search(example);
   }
 
   void _submitted(String text) {
@@ -127,16 +143,35 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final describes = widget.describes;
     return ScreenBody(
       heading: l.searchHeading,
       maxWidth: VeloraLayout.browseWidth,
       children: [
         VeloraSearchField(
           controller: _controller,
+          label: describes ? l.searchDescribeLabel : null,
+          hint: describes ? l.searchDescribeHint : null,
           onChanged: _changed,
           onSubmitted: _submitted,
         ),
         ...switch (_phase) {
+          _Phase.idle when describes => [
+            EmptyState(
+              icon: Icons.manage_search,
+              title: l.searchDescribeIdleTitle,
+              message: l.searchDescribeIdleMessage,
+            ),
+            _Examples(
+              label: l.searchExamplesLabel,
+              examples: [
+                l.searchExampleFunny,
+                l.searchExampleAction,
+                l.searchExampleLove,
+              ],
+              onTap: _tryExample,
+            ),
+          ],
           _Phase.idle => [
             EmptyState(
               icon: Icons.manage_search,
@@ -156,7 +191,9 @@ class _SearchScreenState extends State<SearchScreen> {
             EmptyState(
               icon: Icons.search_off,
               title: l.searchNoneTitle,
-              message: l.searchNoneMessage(_query),
+              message: describes
+                  ? l.searchDescribeNoneMessage(_query)
+                  : l.searchNoneMessage(_query),
             ),
           ],
           _Phase.ready => [
@@ -184,6 +221,41 @@ class _SearchScreenState extends State<SearchScreen> {
           ],
         },
       ],
+    );
+  }
+}
+
+/// Example descriptions to tap, so people see what search understands.
+class _Examples extends StatelessWidget {
+  const _Examples({
+    required this.label,
+    required this.examples,
+    required this.onTap,
+  });
+
+  final String label;
+  final List<String> examples;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Wrap(
+        spacing: VeloraSpacing.sm,
+        runSpacing: VeloraSpacing.sm,
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          for (final example in examples)
+            ActionChip(
+              key: ValueKey('search-example-$example'),
+              avatar: const Icon(Icons.auto_awesome, size: 18),
+              label: Text(example),
+              onPressed: () => onTap(example),
+            ),
+        ],
+      ),
     );
   }
 }

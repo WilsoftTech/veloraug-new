@@ -360,6 +360,37 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get searchDescribeLabel => 'Search movies, series and VJs';
+
+  @override
+  String get searchDescribeHint =>
+      'Search movies, series, VJs or describe what you want to watch…';
+
+  @override
+  String get searchDescribeIdleTitle => 'Find something to watch';
+
+  @override
+  String get searchDescribeIdleMessage =>
+      'Type a title, a VJ\'s name, or a few words about what you\'d like to watch.';
+
+  @override
+  String get searchExamplesLabel => 'Try';
+
+  @override
+  String get searchExampleFunny => 'a funny family movie';
+
+  @override
+  String get searchExampleAction => 'action with car chases';
+
+  @override
+  String get searchExampleLove => 'a love story';
+
+  @override
+  String searchDescribeNoneMessage(String query) {
+    return 'Nothing in VeloraUG matches \"$query\". Try a title, a VJ\'s name, or other words for the story.';
+  }
+
+  @override
   String get signedOutTitle => 'You\'re signed out';
 
   @override
