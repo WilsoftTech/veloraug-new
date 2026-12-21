@@ -385,6 +385,44 @@ void main() {
     expect(admin.credits, isEmpty);
   });
 
+  testWidgets(
+    'storage nearly full holds new uploads, keeps the key and tries later',
+    (tester) async {
+      server.refuseCreate = const TusReply(
+        507,
+        {},
+        "VeloraUG's storage is nearly full, so new uploads wait.\n",
+      );
+      final q = await queue();
+      await q.add([
+        for (final name in ['a', 'b', 'c']) (video('$name.mp4'), movie(name)),
+      ]);
+      await settle(tester);
+
+      // The two already starting were refused; the third doesn't make its
+      // draft meanwhile.
+      expect(server.log.where((l) => l.startsWith('POST')), hasLength(2));
+      expect(admin.drafts, hasLength(2));
+      final first = q.tasks.first;
+      expect(first.phase, UploadPhase.retrying);
+      expect(
+        first.serverWaiting,
+        "VeloraUG's storage is nearly full, so new uploads wait.",
+      );
+      expect(first.retryAt, now.add(uploadServerWait));
+      expect(q.tasks.last.phase, UploadPhase.queued);
+
+      server.refuseCreate = null;
+      now = now.add(uploadServerWait);
+      await settle(tester, uploadServerWait);
+
+      expect(q.tasks.every((t) => t.phase == UploadPhase.finished), isTrue);
+      // The refused films' drafts and keys were used again, not made anew.
+      expect(admin.drafts, hasLength(3));
+      expect(server.log.where((l) => l.startsWith('POST')), hasLength(5));
+    },
+  );
+
   testWidgets('a refused draft stops with the reason', (tester) async {
     admin.api.admin['POST /drafts'] = (_) =>
         json({'detail': 'Episode 1 already exists'}, 400);

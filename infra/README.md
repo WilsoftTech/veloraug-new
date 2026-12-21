@@ -83,6 +83,33 @@ One Oracle server, ARM64, Ubuntu 24.04, in Frankfurt, runs [`compose.prod.yaml`]
 
 [`server-setup.sh`](server-setup.sh) makes all of these once. It's safe to run again: it never overwrites a settings file.
 
+### The media volume
+
+`uploads`, `output` and `converter` aren't on the boot disk. They are bind mounts of `/mnt/veloraug-media/{uploads,output,converter}`, on a 500 GB block volume mounted at `/mnt`. Docker won't start unless they are in place: a systemd drop-in runs `veloraug-storage-check` first, which checks the volume's UUID and each bind mount. Without that, tusd would write uploads to the boot disk, and the worker would see an empty queue folder.
+
+| On the server | Copy in the repo |
+| --- | --- |
+| `/usr/local/sbin/veloraug-storage-check` | [`storage/veloraug-storage-check`](storage/veloraug-storage-check) |
+| `/etc/systemd/system/docker.service.d/veloraug-storage.conf` | [`storage/veloraug-storage.conf`](storage/veloraug-storage.conf) |
+| The media lines of `/etc/fstab` | [`storage/fstab.veloraug`](storage/fstab.veloraug) |
+
+The copies are byte-for-byte production's, as of 30 November 2026, with production's volume UUID. [`storage/install.sh`](storage/install.sh) uses them:
+
+```bash
+bash infra/storage/install.sh --verify                  # read-only: does this server match the repo?
+bash infra/storage/install.sh --uuid <volume UUID>      # set up a new or rebuilt server
+bash infra/storage/install.sh --uuid <UUID> --marker    # also write the worker's volume markers
+```
+
+When setting up, it:
+- finds the file system by UUID, and stops unless it is ext4. **It never formats:** a new, empty volume is formatted by hand;
+- adds the fstab lines that are missing, after copying `/etc/fstab`. It stops if a mount point is already there with other settings;
+- creates the folders as 1000:1000, mode 750, and mounts them. It stops if an unmounted folder already has files in it, since mounting over them would hide them;
+- installs the guard and the drop-in, and stops if a different version is already there;
+- runs the guard. It never restarts Docker: the guard applies from Docker's next start.
+
+Change the server's files only through the repo: edit the copy, merge, then compare with `--verify`. The script was tested end to end in a privileged container, against a loop-mounted ext4 image. It hasn't been run on production.
+
 ### The settings files
 
 Each container gets only the files it needs. Every value is production's own: never copy development's keys, which are separate on purpose.
@@ -90,7 +117,8 @@ Each container gets only the files it needs. Every value is production's own: ne
 | File | Read by | What goes in it |
 | --- | --- | --- |
 | `api.env` | `api` | As [`services/api/.env.example`](../services/api/.env.example), with production values: `VELORAUG_ALLOWED_ORIGINS=["https://app.veloraug.com"]`, the default branch's Neon Auth URL and client IDs, `veloraug_app`'s and `veloraug_editor`'s pooled connections to the default branch, the production signing key, `VELORAUG_MEDIA_GATEWAY_URL=https://media.veloraug.com`, `VELORAUG_PUBLIC_API_URL=https://api.veloraug.com`, for gift vouchers' emails `VELORAUG_RESEND_API_KEY` (secret, sending access only), `VELORAUG_EMAIL_FROM=VeloraUG <noreply@veloraug.com>` (veloraug.com is verified in Resend) and `VELORAUG_PUBLIC_APP_URL=https://app.veloraug.com`, and `VELORAUG_PASSES_REQUIRED`: `true` for the paid service, `false` only for an approved free pilot. Production refuses to start without it. `VELORAUG_ENVIRONMENT=production` is set by the Compose file |
-| `media.env` | `media-hooks`, `media-worker` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch |
+| `media.env` | `media-hooks`, `media-worker`, `media-watchdog` | `VELORAUG_MEDIA_DATABASE_URL`: `veloraug_media`'s pooled connection to the default branch. Also the optional `VELORAUG_MEDIA_*` worker, admission and cleanup settings in [the runbook](../docs/operations/MEDIA_STORAGE_RUNBOOK.md) |
+| `alerts.env` (optional) | `media-worker`, `media-watchdog` | `VELORAUG_ALERT_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USERNAME`, `_SMTP_PASSWORD`, `_EMAIL_FROM` and `_EMAIL_TO`, for storage alerts by email. Without it, alerts are only logged |
 | `r2.env` | `media-worker` | `VELORAUG_R2_ENDPOINT`, `VELORAUG_R2_BUCKET=veloraug`, and a key pair that can write that bucket only |
 | `tunnel.env` | `cloudflared` | `TUNNEL_TOKEN=`, from the tunnel's page in the Cloudflare dashboard |
 

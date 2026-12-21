@@ -1,0 +1,173 @@
+# A local stand-in for production's media pipeline, for remediation plan
+# Phase 8: recovery, kill and load tests. Runs on one computer with Docker and
+# costs nothing. Driven by infra/staging/run.py; see
+# docs/operations/STAGING_RECOVERY_TESTS.md.
+#
+# Everything here is throwaway: its own Postgres, an S3-compatible store
+# (VersityGW) in place of R2, and named volumes for the media folders. It
+# never touches Neon, R2 or the server. The passwords below are local-only
+# placeholders, not secrets, and must never be reused anywhere.
+#
+# The media services copy compose.prod.yaml: the same images, users,
+# lockdown and limits, and the same tusd flags, minus the Cloudflare ones.
+# What differs, and why:
+#   - the worker starts through entry.py, which points it at VersityGW: the
+#     app accepts only an R2 address, and that check is left alone;
+#   - shorter waits (lease 60 s, retries from 5 s, poll 2 s), so a kill test
+#     takes minutes, not hours;
+#   - the reserves can be set from the environment, to act out a full disk.
+
+name: veloraug-staging
+
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-media-db: &media-db
+  VELORAUG_MEDIA_DATABASE_URL: postgresql://veloraug_media:staging-media-not-secret@db:5432/veloraug_test
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: staging-admin-not-secret
+    ports: ["127.0.0.1:15433:5432"]
+    networks: [media]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  # R2's stand-in. Checked with the publisher's own R2Store: single and
+  # multipart uploads with SHA-256 checksums, MD5 ETags, ranged reads,
+  # listing and deletion.
+  s3:
+    image: versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5
+    entrypoint: ["sh", "-c", "mkdir -p /data/veloraug-staging /tmp/versions && exec versitygw posix --versioning-dir /tmp/versions /data"]
+    environment:
+      ROOT_ACCESS_KEY: staging-key
+      ROOT_SECRET_KEY: staging-secret-not-secret-0123456789
+    volumes: [s3data:/data]
+    ports: ["127.0.0.1:17071:7070"]
+    networks: [media]
+
+  # Named volumes start owned by root; the media services run as 1000:1000,
+  # as /opt/veloraug/* belong to it on the server.
+  volumes-init:
+    image: alpine:3.22
+    command: ["chown", "1000:1000", "/u", "/o", "/c"]
+    volumes: ["uploads:/u", "output:/o", "converter:/c"]
+
+  media-hooks:
+    build:
+      context: ../../services/api
+    image: veloraug-api:staging
+    <<: *locked
+    tmpfs: ["/tmp:size=64m"]
+    command: ["python", "-m", "uvicorn", "app.media_hooks:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      <<: *media-db
+      VELORAUG_MEDIA_HOOK_SECRET: staging-hook-secret-not-secret-0123456789
+      VELORAUG_MEDIA_ADMISSION_MODE: ${ADMISSION_MODE:-observe}
+      VELORAUG_MEDIA_ADMISSION_RESERVE_BYTES: ${ADMISSION_RESERVE_BYTES:-107374182400}
+    networks: [media]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 2s
+      retries: 30
+
+  tusd-storage:
+    image: tusproject/tusd:v2.10.1
+    user: "1000:1000"
+    <<: *locked
+    command:
+      - -hooks-http=http://media-hooks:8000/tusd
+      - -hooks-http-forward-headers=Authorization
+      - -host=0.0.0.0
+      - -port=8080
+      - -base-path=/files/
+      - -upload-dir=/srv/tusd-data
+      - -max-size=53687091200
+      - -disable-download
+      - -hooks-enabled-events=pre-create,post-finish,pre-terminate
+      - -hooks-http-retry=0
+      - -show-greeting=false
+      - -expose-metrics=false
+    volumes: ["uploads:/srv/tusd-data"]
+    ports: ["127.0.0.1:18081:8080"]
+    networks: [media]
+    depends_on:
+      volumes-init: {condition: service_completed_successfully}
+      media-hooks: {condition: service_healthy}
+
+  media-converter:
+    build:
+      context: ../../services/api
+      dockerfile: Dockerfile.worker
+    image: veloraug-media-worker:staging
+    command: ["python", "-m", "app.media_converter"]
+    network_mode: none
+    user: "1000:1000"
+    <<: *locked
+    mem_limit: 4g
+    pids_limit: 256
+    cpus: 3
+    tmpfs: ["/tmp:size=256m"]
+    volumes:
+      - uploads:/srv/uploads:ro
+      - output:/srv/output
+      - converter:/srv/converter
+    depends_on:
+      volumes-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "test", "-S", "/srv/converter/worker.sock"]
+      interval: 2s
+      retries: 30
+
+  media-worker:
+    image: veloraug-media-worker:staging
+    command: ["python", "/srv/staging/entry.py", "app.media_worker"]
+    user: "1000:1000"
+    <<: *locked
+    mem_limit: 2g
+    pids_limit: 256
+    tmpfs: ["/tmp:size=256m"]
+    stop_grace_period: 3m
+    environment:
+      <<: *media-db
+      PYTHONPATH: /srv/api
+      STAGING_S3_ENDPOINT: http://s3:7070
+      STAGING_S3_BUCKET: veloraug-staging
+      STAGING_S3_ACCESS_KEY: staging-key
+      STAGING_S3_SECRET_KEY: staging-secret-not-secret-0123456789
+      VELORAUG_MEDIA_POLL_SECONDS: "2"
+      VELORAUG_MEDIA_LEASE_SECONDS: "60"
+      VELORAUG_MEDIA_RETRY_BASE_SECONDS: "5"
+      VELORAUG_MEDIA_RETRY_MAX_SECONDS: "60"
+      VELORAUG_MEDIA_STORAGE_RETRY_SECONDS: "30"
+      VELORAUG_MEDIA_CONVERSION_RESERVE_BYTES: ${CONVERSION_RESERVE_BYTES:-2147483648}
+      # Alerts are logged only (no SMTP). Lowered by the disk_emergency
+      # scenario, since this disk is nowhere near full.
+      VELORAUG_ALERT_DISK_WARNING_PCT: ${ALERT_DISK_WARNING_PCT:-75}
+      VELORAUG_ALERT_DISK_CRITICAL_PCT: ${ALERT_DISK_CRITICAL_PCT:-85}
+    volumes:
+      - uploads:/srv/uploads
+      - output:/srv/output
+      - converter:/srv/converter
+      - ./entry.py:/srv/staging/entry.py:ro
+    networks: [media]
+    depends_on:
+      media-converter: {condition: service_healthy}
+      db: {condition: service_healthy}
+
+volumes:
+  uploads:
+  output:
+  converter:
+  s3data:
+
+networks:
+  media:

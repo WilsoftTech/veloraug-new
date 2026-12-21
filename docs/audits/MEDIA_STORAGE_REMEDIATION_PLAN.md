@@ -6,9 +6,41 @@ This plan follows from [MEDIA_STORAGE_AUDIT.md](MEDIA_STORAGE_AUDIT.md). The fin
 >
 > **Milestone 1** is implemented on branch `feat/media-lifecycle`. It is not deployed. It covers Phase 1 items 1, 2 and 5 and Phase 5 item 1 (leases and attempts), and fixes the new findings A10-1, A10-2, A10-3, A10-5 and A10-6. It also adds the read-only cleanup dry run, `app.media_ops report`, and the requeue tool. See [MEDIA_LIFECYCLE.md](../architecture/MEDIA_LIFECYCLE.md).
 >
+> **Milestone 2** is on branch `feat/media-lifecycle-m2`, stacked on Milestone 1, and not deployed. It does Phase 1 item 3 and fixes A02-3: local playlist checks, an MD5 ETag check for objects sent in one request, read-back ranges for multipart objects, a listing comparison, and SHA-256 metadata.
+>
+> **Milestone 3** is on branch `feat/media-lifecycle-m3`, stacked on Milestone 2, and not deployed. It does Phase 3 and fixes A04-1 and A04-3: disk-aware upload admission in `pre-create`, under an advisory lock, from a worker-written capacity snapshot, with a manual pause. The browser queue now holds new uploads while the server is full. See [STORAGE_ARCHITECTURE.md](../architecture/STORAGE_ARCHITECTURE.md).
+>
+> **Milestone 4** is on branch `feat/media-lifecycle-m4`, stacked on Milestone 3, and not deployed. It does Phase 4 and fixes A05-1 and A06-1. Its cleanup:
+> - classifies every local file by category;
+> - dry-runs by default, and is disabled unless `VELORAUG_MEDIA_CLEANUP_ENABLED=true`;
+> - acts only on the categories named, re-checking each entry under a row lock;
+> - records every action in `media_cleanup_actions`;
+> - quarantines orphans for 72 hours;
+> - ends uploads only past the 14-day resume window;
+> - can discard failed originals.
+>
+> Procedure: [MEDIA_STORAGE_RUNBOOK.md](../operations/MEDIA_STORAGE_RUNBOOK.md).
+>
+> **Milestone 5** is on branch `feat/media-lifecycle-m5`, stacked on Milestone 4, and not deployed. It does Phase 6 and fixes A08-1:
+> - the worker checks 13 storage and transcoding rules every minute and emails the owner over SMTP, starting, reminding every 6 hours and clearing, with state kept in `media_alerts` (migration 0031);
+> - a `media-watchdog` container emails if the worker goes silent;
+> - the same rules are added to the Loki rule file.
+>
+> **Milestone 6** is on branch `feat/media-lifecycle-m6`, stacked on Milestone 5, and not deployed. It does Phase 7 and fixes A09-1. It adds an Admin → Storage tab, backed by `/api/v1/admin/media/*` (migration 0032), that shows the disk, a 7-day trend, the queue, alerts, the videos and the cleanup dry run. Admins can pause and resume uploads, retry and discard videos, and request a cleanup of eligible categories, which the worker carries out only when enabled. See runbook §8.
+>
+> The brief's later phases are on stacked branches too, none deployed:
+> - the FFmpeg benchmarks, brief Phase 7: [FFMPEG_BENCHMARKS.md](../operations/FFMPEG_BENCHMARKS.md), #42;
+> - the security review and test coverage, brief Phases 10 and 11: [MEDIA_SECURITY_REVIEW.md](MEDIA_SECURITY_REVIEW.md) and [MEDIA_TEST_COVERAGE.md](MEDIA_TEST_COVERAGE.md), #43;
+> - safer deploys, Phase 1 item 6: the worker hands back what it holds on SIGTERM, and `deploy.sh` checks media work before restarting, with `--media-wait` and `--media-now`. Runbook §10, rollout Stage W, #44;
+> - Phase 8, recovery and load tests, on a free local stand-in for production: 16 scenarios pass. It found two bugs, both fixed: the worker never caught the converter's errors by type (F1), and `ops report --json` crashed (F2). [STAGING_RECOVERY_TESTS.md](../operations/STAGING_RECOVERY_TESTS.md), #45.
+>
+> **The final readiness report, READY WITH CONDITIONS:** [MEDIA_READINESS_REPORT.md](MEDIA_READINESS_REPORT.md).
+>
 > Still open:
-> - Phase 1 items 3 (content checksums and listing verification) and 6.
-> - Phases 2, 3, 4, 6, 7 and 8.
+> - Phase 2: not planned, by the owner's decision of 29 November 2026.
+> - Phase 8's parts a local stand-in can't do: real R2 and Neon, the ARM server, 100 real films and 24 hours. Listed in STAGING_RECOVERY_TESTS.md.
+>
+> How to deploy Milestones 1–6, stage by stage, is in [PRODUCTION_ROLLOUT.md](../operations/PRODUCTION_ROLLOUT.md). Costs and limits are in [CAPACITY_AND_COST_PLANNING.md](../operations/CAPACITY_AND_COST_PLANNING.md). Recovering failed conversions is in [TRANSCODING_RECOVERY.md](../operations/TRANSCODING_RECOVERY.md), and backups and restores in [MEDIA_BACKUP_AND_RECOVERY.md](../operations/MEDIA_BACKUP_AND_RECOVERY.md).
 
 The phases are ordered by what they do:
 
@@ -227,7 +259,7 @@ Keep bulk uploads paused until free space is at least 60 GB **and** Phase 3 is d
    - Every deletion is limited to `<dir>/<uuid>` for real UUIDs, never a path from user input.
    - It has a `--dry-run` mode and logs every action.
 5. **Check deletions.** Replace `rmtree(..., ignore_errors=True)` with logging of every failure, so the reconciler catches whatever is left.
-6. **Make deploys safer.** On `SIGTERM`, finish the current publish or roll it back, and say so in the log. `deploy.sh` should warn when `converting` or `publishing` is active.
+6. **Make deploys safer.** On `SIGTERM`, finish the current publish or roll it back, and say so in the log. `deploy.sh` should warn when `converting` or `publishing` is active. *Done in #44:* a publish is rolled back (handed back as `publishing`, nothing committed) rather than finished, since one takes about 7 minutes; `deploy.sh` stops rather than only warning, unless given `--media-wait` or `--media-now`.
 
 **Database migration:** yes. Add 3 columns, defaulted and nullable, so the migration is backwards-compatible.
 
@@ -289,7 +321,7 @@ Keep bulk uploads paused until free space is at least 60 GB **and** Phase 3 is d
    `pre-create` and `post-finish` hooks are unchanged, and the upload ID still equals the original ID.
 3. The worker claims an original, then downloads its source to `/srv/work/<id>/source`, a per-job workspace, with `download_file` multipart and a size check. The converter still only reads local files (`-protocol_whitelist file`), so the sandbox doesn't change.
 4. After publishing, delete `sources/<id>` and the local workspace.
-   - **Owner decision:** delete sources at once, or keep them in Infrequent Access for N days so a film can be converted again without a re-upload. Keeping them costs about $0.01 per GB-month, about $13.5 a month per 1,000 films. Unverified.
+   - **Owner decision, 29 November 2026: delete sources at once when published.** They aren't kept in Infrequent Access.
 5. `Publisher.publish` no longer needs the source (`media_publisher.py:292`). Change it to check the R2 source object instead.
 6. Migrate in two steps:
    - Run both stores while the local queue drains. The worker reads the source from local disk if it's there, otherwise from R2.
@@ -627,7 +659,7 @@ Data refreshes every 15 s while the tab is visible.
 
 1. Approve Phase 0.3, 0.4 and 0.5. Confirm that the 7 `removing` drafts were deleted on purpose, and that the 4 idle uploads can go.
 2. Who pauses the admin upload queues, and when bulk uploads may resume.
-3. Phase 2: sources in R2, and whether to keep them after publishing (and for how long) or delete them.
+3. ~~Phase 2: whether to keep sources after publishing.~~ Decided 29 Nov 2026: deleted once published. Holding queued sources in R2 until then isn't planned.
 4. Default maximum upload size (suggested 8 GB) and idle expiry (suggested 14 days).
 5. Alert channel: email, Telegram or webhook.
 6. Whether to budget for a second worker host after Phase 8.
