@@ -156,7 +156,7 @@ Every candidate is ranked, at most about 250 (50 from each list), and then the p
 
 Nothing here relaxes row-level security:
 
-- The query runs as `veloraug_app` through `Database.anonymous()`. That role sees **published editions only**, and `search_documents` rows only for those (0029's policy).
+- The query runs as `veloraug_app` through `Database.anonymous()`. That role sees **published editions only**, and `search_documents` rows only for those (0033's policy).
 - `_SERVABLE`, the rule that hides a TMDB title whose copy is too old, applies to every list.
 - The kind, VJ, language, genre and category filters apply to every list, not just to "contains".
 
@@ -205,7 +205,7 @@ The route change is already in this phase, behind the switch, because the access
 
 ## Trying it locally
 
-With the local pgvector Postgres from the API README, and 0029 applied:
+With the local pgvector Postgres from the API README, and 0033 applied:
 
 ```powershell
 # Improved search, no AI, no key:

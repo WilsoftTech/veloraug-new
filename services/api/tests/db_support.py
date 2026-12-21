@@ -91,7 +91,7 @@ def create_test_database() -> str:
             )
             """
         )
-        # Neon lets the database owner create vector (0029). A stock
+        # Neon lets the database owner create vector (0033). A stock
         # Postgres allows only a superuser, so the admin does it here.
         admin_db.execute("create extension if not exists vector with schema public")
         admin_db.execute(f"grant usage on schema neon_auth to {OWNER}")

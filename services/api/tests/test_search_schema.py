@@ -1,4 +1,4 @@
-"""Migration 0029, AI search's tables: Phase 2 of docs/ai-search/.
+"""Migration 0033, AI search's tables: Phase 2 of docs/ai-search/.
 
 What the API's role can see, add and change in search_documents and
 ai_usage_days, the rows' rules, and the migration going down and up again.
@@ -106,7 +106,7 @@ def test_0029_adds_both_tables_with_row_level_security_forced(owner_url, app_url
 @needs_database
 def test_0029_goes_down_and_up_again(owner_url, app_url):
     try:
-        migrate(owner_url, "0028", down=True)
+        migrate(owner_url, "0032", down=True)
         assert owner_query(
             owner_url,
             "select count(*) from pg_class where relname in "
