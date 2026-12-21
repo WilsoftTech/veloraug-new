@@ -39,6 +39,8 @@ ALLOWED = frozenset(
         "total_bytes",
         "active_streams",
         "state",
+        # AI search's budget: the share of a limit spent.
+        "percent",
     }
 )
 # An original's state, for the media worker's gauges. Nothing else passes.
@@ -86,6 +88,7 @@ NUMERIC = frozenset(
         "free_bytes",
         "total_bytes",
         "active_streams",
+        "percent",
     }
 )
 SAFE_PLANS = frozenset(
@@ -103,6 +106,9 @@ SAFE_PLANS = frozenset(
 )
 SAFE_REASONS = frozenset(
     {
+        # Which AI search budget: ai_budget.warning and ai_budget.exhausted.
+        "daily_budget",
+        "monthly_budget",
         "viewer",
         "admin",
         "user",
