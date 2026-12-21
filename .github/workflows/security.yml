@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        # Postgres 18, as Neon runs, with pgvector for migration 0029.
+        # Postgres 18, as Neon runs, with pgvector for migration 0033.
         image: pgvector/pgvector:pg18
         env:
           POSTGRES_PASSWORD: ci-only-disposable

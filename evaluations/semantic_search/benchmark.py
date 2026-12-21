@@ -23,7 +23,7 @@ Run from the repository root with the API's virtual environment:
     python evaluations/semantic_search/benchmark.py run --split heldout --final
 
 The database (VELORAUG_EVAL_DATABASE_URL, as veloraug_app) must have
-migration 0029, for pg_trgm. OpenAI is called only with --spend, only for
+migration 0033, for pg_trgm. OpenAI is called only with --spend, only for
 texts not already in work/embeddings/, and the cost is printed first. The
 key is read from VELORAUG_OPENAI_API_KEY. --provider mock runs everything
 offline with meaningless vectors, to check the pipeline; its report says so.

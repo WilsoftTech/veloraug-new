@@ -1,6 +1,6 @@
 # AI search: the relevance benchmark
 
-**Status:** Phase 10, written in December 2026. The benchmark is built and tested. **It has no results yet:** no query is graded (Phase 9), and running it needs a database with migration 0029 and a development OpenAI key (decision D6). This document will gain a results section when it runs.
+**Status:** Phase 10, written in December 2026. The benchmark is built and tested. **It has no results yet:** no query is graded (Phase 9), and running it needs a database with migration 0033 and a development OpenAI key (decision D6). This document will gain a results section when it runs.
 **Code:** [benchmark.py](../../evaluations/semantic_search/benchmark.py), [test_benchmark.py](../../services/api/tests/test_benchmark.py); dataset and grading in [09-evaluation-dataset.md](09-evaluation-dataset.md)
 **Plan:** [00-feasibility-audit.md](00-feasibility-audit.md), sections 11 and 12.
 
@@ -79,7 +79,7 @@ The other gates (latency, errors, cost, exposure) belong to Phases 11 and 12.
 
 Nothing below has been run yet. Each step needs the owner's approval.
 
-1. **A database.** Production's catalogue (for real synopses) with migration 0029 (for pg_trgm). Production doesn't have 0029, and development has only 7 published titles. The proposal is a temporary **Neon branch of production**: 0029 applied to the branch only, used as `veloraug_app`, deleted afterwards. That is how 0029 was tested in Phase 2. It costs a few minutes of branch compute.
+1. **A database.** Production's catalogue (for real synopses) with migration 0033 (for pg_trgm). Production doesn't have 0033, and development has only 7 published titles. The proposal is a temporary **Neon branch of production**: 0033 applied to the branch only, used as `veloraug_app`, deleted afterwards. That is how 0033 was tested in Phase 2. It costs a few minutes of branch compute.
 2. **A development OpenAI key** (D6), in the terminal only.
 3. **Grades** for the tuning set (Phase 9).
 
@@ -117,6 +117,7 @@ The report is written to `work/results-<split>-<time>.md`, with every query's ra
 
 - **"no query in the tuning set is graded yet":** grade with `evaltool.py sheet` and `import` first.
 - **"texts need …-dimension embeddings … Run again with --spend":** the vectors aren't stored yet. Check the cost it prints, then add `--spend`.
-- **`function public.word_similarity does not exist`:** the database lacks migration 0029. Use the benchmark branch, not production.
+- **`function public.word_similarity does not exist`:** the database lacks migration 0033. Use the benchmark branch, not production.
+- **The benchmark branch's revision.** `ai-search-benchmark-20261221` was migrated on 21 Dec 2026, when this migration was still numbered 0029, so its `alembic_version` reads `0029`: the AI search tables, without the media tables that are 0029–0032 on `main`. The benchmark never reads the revision. Don't run Alembic on that branch; make a new branch from production instead.
 - **"edition … isn't in the catalogue snapshot"** (pool): a title was published after the snapshot. Run `evaltool.py snapshot`.
 - **Figures look too low and Judged@10 is under 90%:** run `pool`, grade the new pairs, run again.

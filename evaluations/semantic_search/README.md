@@ -66,7 +66,7 @@ Open the CSV in Excel, fill in `grade` (and `note` where useful), save it as CSV
 
 ## The benchmark (Phase 10)
 
-`benchmark.py` scores today's search, lexical, semantic and hybrid against the grades. It needs a database with migration 0029 and, for the AI systems, `VELORAUG_OPENAI_API_KEY`. It calls OpenAI only with `--spend`. See [docs/ai-search/10-benchmark.md](../../docs/ai-search/10-benchmark.md).
+`benchmark.py` scores today's search, lexical, semantic and hybrid against the grades. It needs a database with migration 0033 and, for the AI systems, `VELORAUG_OPENAI_API_KEY`. It calls OpenAI only with `--spend`. See [docs/ai-search/10-benchmark.md](../../docs/ai-search/10-benchmark.md).
 
 | Command | What it does |
 | --- | --- |

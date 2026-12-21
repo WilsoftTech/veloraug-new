@@ -1,0 +1,4 @@
+UUID=5092d0f3-98e9-43a1-bb9d-5b0467399635 /mnt ext4 defaults,nofail,_netdev,x-systemd.device-timeout=60s 0 2
+/mnt/veloraug-media/uploads /opt/veloraug/uploads none bind,nofail,_netdev,x-systemd.requires-mounts-for=/mnt 0 0
+/mnt/veloraug-media/output /opt/veloraug/output none bind,nofail,_netdev,x-systemd.requires-mounts-for=/mnt 0 0
+/mnt/veloraug-media/converter /opt/veloraug/converter none bind,nofail,_netdev,x-systemd.requires-mounts-for=/mnt 0 0
