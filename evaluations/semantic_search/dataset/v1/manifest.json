@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "catalogue": {
+    "source": "production: published editions, not test editions",
+    "taken_on": "2026-12-11",
+    "editions": 210
+  },
+  "heldout": {
+    "frozen": false,
+    "sha256": null
+  }
+}

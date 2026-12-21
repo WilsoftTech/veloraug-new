@@ -37,6 +37,9 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
+      # AI search's evaluation dataset (Phase 9): its rules, and the tool's lint.
+      - run: python -m ruff check --config pyproject.toml ../../evaluations
+      - run: python ../../evaluations/semantic_search/evaltool.py validate
       - run: python -m pytest -q
         env:
           VELORAUG_TEST_ADMIN_URL: postgresql://postgres:ci-only-disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
