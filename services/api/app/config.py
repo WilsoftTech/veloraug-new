@@ -7,6 +7,13 @@ from urllib.parse import unquote, urlsplit
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The most dimensions each known embedding model makes. OpenAI's embeddings
+# guide, read 10 December 2026.
+MODEL_DIMENSIONS = {
+    "text-embedding-3-small": 1536,
+    "text-embedding-3-large": 3072,
+}
+
 
 class Settings(BaseSettings):
     """Typed settings, read from VELORAUG_* environment variables.
@@ -79,6 +86,32 @@ class Settings(BaseSettings):
     resend_api_key: SecretStr | None = None
     email_from: str | None = None
     public_app_url: str | None = None
+
+    # AI search, docs/ai-search/. Off: search works exactly as before, and
+    # nothing is sent to OpenAI. The indexer can be turned on first, so the
+    # catalogue's embeddings exist before search uses them. Either needs the
+    # key, which is secret and stays on the server.
+    semantic_search_enabled: bool = False
+    semantic_search_indexer_enabled: bool = False
+    semantic_search_mode: Literal["lexical", "semantic", "hybrid"] = "hybrid"
+    # Shorter queries are searched by title and VJ name only.
+    semantic_search_min_length: int = Field(default=4, ge=2, le=80)
+    # Query embeddings kept in memory. 0 turns the cache off.
+    semantic_search_cache_size: int = Field(default=2000, ge=0, le=50_000)
+    openai_api_key: SecretStr | None = None
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_embedding_dimensions: int = Field(default=1536, ge=64, le=3072)
+    embedding_batch_size: int = Field(default=32, ge=1, le=256)
+    # A viewer waits for a query's embedding, so it gets one short try and
+    # then plain search. The indexer can wait longer, and retry.
+    embedding_query_timeout_seconds: float = Field(default=1.5, ge=0.2, le=10)
+    embedding_index_timeout_seconds: float = Field(default=10, ge=1, le=60)
+    embedding_max_retries: int = Field(default=2, ge=0, le=5)
+    # Hard limits on what the app spends with OpenAI, and the price it
+    # counts with: USD per million input tokens, checked 10 December 2026.
+    ai_daily_budget_usd: float = Field(default=0.25, ge=0, le=100)
+    ai_monthly_budget_usd: float = Field(default=5.00, ge=0, le=1000)
+    openai_price_per_mtok_usd: float = Field(default=0.02, gt=0, le=10)
 
     @field_validator("pesapal_ipn_id")
     @classmethod
@@ -304,6 +337,28 @@ class Settings(BaseSettings):
             and self.public_app_url is not None
         )
 
+    @field_validator("openai_api_key")
+    @classmethod
+    def require_openai_key(cls, key: SecretStr | None) -> SecretStr | None:
+        # The message never quotes the value.
+        if key is not None and not key.get_secret_value().strip():
+            raise ValueError("openai_api_key can't be blank")
+        return key
+
+    @field_validator("openai_embedding_model")
+    @classmethod
+    def require_model_name(cls, model: str) -> str:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{0,63}", model):
+            raise ValueError(
+                "openai_embedding_model must be a model name, such as "
+                "text-embedding-3-small"
+            )
+        return model
+
+    @property
+    def embeddings_configured(self) -> bool:
+        return self.openai_api_key is not None
+
     @property
     def sign_in_configured(self) -> bool:
         return bool(
@@ -353,5 +408,24 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "Production needs an explicit VELORAUG_PASSES_REQUIRED setting"
+            )
+        if (
+            self.semantic_search_enabled or self.semantic_search_indexer_enabled
+        ) and not self.embeddings_configured:
+            raise ValueError(
+                "AI search needs VELORAUG_OPENAI_API_KEY. Set it, or turn "
+                "VELORAUG_SEMANTIC_SEARCH_ENABLED and "
+                "VELORAUG_SEMANTIC_SEARCH_INDEXER_ENABLED off"
+            )
+        limit = MODEL_DIMENSIONS.get(self.openai_embedding_model)
+        if limit is not None and self.openai_embedding_dimensions > limit:
+            raise ValueError(
+                f"{self.openai_embedding_model} makes at most {limit} "
+                "dimensions: lower VELORAUG_OPENAI_EMBEDDING_DIMENSIONS"
+            )
+        if self.ai_daily_budget_usd > self.ai_monthly_budget_usd:
+            raise ValueError(
+                "VELORAUG_AI_DAILY_BUDGET_USD can't be more than "
+                "VELORAUG_AI_MONTHLY_BUDGET_USD"
             )
         return self
