@@ -1,7 +1,7 @@
 """AI search: the catalogue's embeddings and what OpenAI has cost.
 
-Revision ID: 0029
-Revises: 0028
+Revision ID: 0033
+Revises: 0032
 Create Date: 2026-12-10
 
 Phase 2 of docs/ai-search/. See docs/ai-search/02-database-design.md.
@@ -27,8 +27,8 @@ design document for when that changes.
 
 from alembic import op
 
-revision = "0029"
-down_revision = "0028"
+revision = "0033"
+down_revision = "0032"
 branch_labels = None
 depends_on = None
 

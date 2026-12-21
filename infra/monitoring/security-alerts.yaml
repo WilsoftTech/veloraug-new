@@ -31,10 +31,10 @@ groups:
         labels: {severity: warning}
         annotations: {summary: "Repeated upload failures"}
       - alert: VeloraWorkerLag
-        expr: max(max_over_time({app="veloraug"} | json | event="worker.queue_age" | unwrap seconds | __error__="" [5m])) > 3600
+        expr: max(max_over_time({app="veloraug"} | json | event="worker.queue_age" | unwrap seconds | __error__="" [5m])) > 86400
         for: 5m
         labels: {severity: warning}
-        annotations: {summary: "An upload has exceeded the worker queue age budget"}
+        annotations: {summary: "A film has waited over a day to convert"}
       - alert: VeloraWorkerDisk
         expr: min(min_over_time({app="veloraug"} | json | event="worker.disk_headroom" | unwrap free_bytes | __error__="" [5m])) < 10737418240
         labels: {severity: critical}
@@ -47,3 +47,37 @@ groups:
         expr: max(max_over_time({app="veloraug"} | json | event="audit.export_delivered" | unwrap seconds | __error__="" [5m])) > 300
         labels: {severity: warning}
         annotations: {summary: "An audit event took over five minutes to deliver"}
+  # Storage and transcoding, from the media worker's events. The worker also
+  # emails these itself (app/media_alerts.py), since no ruler runs yet.
+  - name: veloraug-media
+    interval: 1m
+    rules:
+      - alert: VeloraMediaVolumeMissing
+        expr: sum(count_over_time({app="veloraug"} | json | event="worker.storage_unavailable" [5m])) > 0
+        labels: {severity: critical}
+        annotations: {summary: "The media volume is missing or not the expected one; the worker has stopped"}
+      - alert: VeloraMediaDiskLow
+        expr: min(min_over_time({app="veloraug"} | json | event="worker.disk_headroom" | unwrap free_bytes | __error__="" [5m])) < 107374182400
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "The media disk has under 100 GiB free"}
+      - alert: VeloraMediaDiskCritical
+        expr: min(min_over_time({app="veloraug"} | json | event="worker.disk_headroom" | unwrap free_bytes | __error__="" [5m])) < 53687091200
+        labels: {severity: critical}
+        annotations: {summary: "The media disk has under 50 GiB free"}
+      - alert: VeloraStorageDeferred
+        expr: sum(count_over_time({app="veloraug"} | json | event="worker.storage_deferred" [30m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "Films are waiting for disk space to convert"}
+      - alert: VeloraUploadsRefusedForStorage
+        expr: sum(count_over_time({app="veloraug"} | json | event=~"upload.refused|upload.admission_would_refuse" | reason=~"storage_full|storage_restricted|capacity_stale" [15m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "New uploads are being refused, or would be, for lack of storage"}
+      - alert: VeloraWorkerCycleFailures
+        expr: sum(count_over_time({app="veloraug"} | json | event="worker.cycle_failed" [10m])) > 3
+        labels: {severity: critical}
+        annotations: {summary: "The media worker keeps hitting unexpected errors"}
+      - alert: VeloraMediaAlert
+        expr: sum(count_over_time({app="veloraug"} | json | event="media.alert" [5m])) > 0
+        labels: {severity: warning}
+        annotations: {summary: "The media worker raised a storage alert; see its email or log"}
