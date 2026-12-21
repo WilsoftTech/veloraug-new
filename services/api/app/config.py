@@ -107,6 +107,9 @@ class Settings(BaseSettings):
     embedding_query_timeout_seconds: float = Field(default=1.5, ge=0.2, le=10)
     embedding_index_timeout_seconds: float = Field(default=10, ge=1, le=60)
     embedding_max_retries: int = Field(default=2, ge=0, le=5)
+    # How often the indexer looks for new or changed titles. Each look is
+    # one small query; only new or changed text is sent to OpenAI.
+    semantic_search_index_interval_seconds: int = Field(default=300, ge=60, le=86_400)
     # Hard limits on what the app spends with OpenAI, and the price it
     # counts with: USD per million input tokens, checked 10 December 2026.
     ai_daily_budget_usd: float = Field(default=0.25, ge=0, le=100)
