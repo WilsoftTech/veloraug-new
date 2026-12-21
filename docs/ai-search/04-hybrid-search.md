@@ -193,7 +193,7 @@ These are later phases. **Don't switch search on in production in `semantic` or 
 | Title bypass | `fast x` is embedded although the exact tier answers it | 5 (done) |
 | Personal-pattern filter | A query holding an email or a phone number would be sent to OpenAI | 5 (done) |
 | Budget enforcement | Only the process's own counter, no hard stop | 6 |
-| Log events, correlation ID, contract tests | — | 7 |
+| Log events, correlation ID, contract tests | — | 7 (done: [07-events-and-contract.md](07-events-and-contract.md)) |
 | A tuned similarity floor, and `english` against `simple` | 0.25 is a guess | 10 |
 | Latency under load | One SQL query and an exact scan should be milliseconds; not yet measured | 11 |
 
