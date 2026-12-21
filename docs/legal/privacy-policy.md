@@ -1,8 +1,6 @@
 # VeloraUG Privacy Policy
 
-**Draft for the owner's review: not yet published.** The only blank left is the publication date.
-
-**Last updated:** [date of publication]
+**Last updated:** 21 December 2026
 
 VeloraUG is an app for watching and downloading Luganda VJ-translated movies and series, on the web and on Android. This policy explains what personal information we collect, why, who else handles it, how long we keep it, and the choices you have.
 
