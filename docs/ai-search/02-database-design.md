@@ -6,7 +6,9 @@
 
 ---
 
-## What 0029 adds
+## What 0033 adds
+
+This migration was written and tested as 0029. The media lifecycle migrations took 0029–0032 on `main` first (#81, 21 Dec 2026), so it became 0033, following 0032. The test record below keeps the numbers it was run under.
 
 | Object | Purpose |
 | --- | --- |
@@ -176,8 +178,8 @@ The migration runner itself refuses any Neon branch except the sign-in branch. T
    .\.venv\Scripts\python.exe -m alembic upgrade head
    Remove-Item Env:VELORAUG_MIGRATION_DATABASE_URL
    ```
-3. Check: `select extname, extversion from pg_extension;` lists `vector` and `pg_trgm`, and `select version_num from alembic_version;` is `0029`.
+3. Check: `select extname, extversion from pg_extension;` lists `vector` and `pg_trgm`, and `select version_num from alembic_version;` is `0033`.
 
-Nothing uses these tables until Phases 3 and 4, and both are behind switches that are off. So applying 0029 on its own changes nothing viewers see.
+Nothing uses these tables until Phases 3 and 4, and both are behind switches that are off. So applying 0033 on its own changes nothing viewers see.
 
 **Rollback on a hosted branch:** restore from the backup branch. Don't downgrade.
