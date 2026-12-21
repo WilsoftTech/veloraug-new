@@ -80,5 +80,8 @@ else
 fi
 
 say "Still to do"
-echo "1. Fill in $ROOT/env/*.env (see infra/README.md, Production)."
-echo "2. Run: bash $ROOT/repo/infra/deploy.sh"
+echo "1. Attach the media volume, then run:"
+echo "   bash $ROOT/repo/infra/storage/install.sh --uuid <its UUID>"
+echo "   (infra/README.md, The media volume). Never deploy without it."
+echo "2. Fill in $ROOT/env/*.env (see infra/README.md, Production)."
+echo "3. Run: bash $ROOT/repo/infra/deploy.sh"

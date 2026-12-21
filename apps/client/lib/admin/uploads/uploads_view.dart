@@ -918,6 +918,13 @@ class _TaskCard extends StatelessWidget {
         final seconds = at == null
             ? 0
             : at.difference(DateTime.now()).inSeconds.clamp(0, 3600) + 1;
+        final reason = task.serverWaiting;
+        if (task.uploadUrl == null && reason != null) {
+          final minutes = (seconds / 60).ceil();
+          return reason.isEmpty
+              ? l.uploadServerWaitingNoReason(minutes)
+              : l.uploadServerWaiting(reason, minutes);
+        }
         return l.uploadRetryIn(task.percent, seconds);
       case UploadPhase.offline:
         return l.uploadWaitingNetwork(task.percent);
