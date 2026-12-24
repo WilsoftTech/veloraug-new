@@ -152,7 +152,7 @@ All are off or safe by default. The full table is in the [API README](../../serv
 With a **development** key, from `services/api`:
 
 ```powershell
-$env:VELORAUG_OPENAI_API_KEY = Read-Host -MaskInput "OpenAI key"
+$env:VELORAUG_OPENAI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "OpenAI key")).Password
 .\.venv\Scripts\python.exe scripts\check_embeddings.py
 Remove-Item Env:VELORAUG_OPENAI_API_KEY
 ```

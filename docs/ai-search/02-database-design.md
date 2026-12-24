@@ -174,7 +174,7 @@ The migration runner itself refuses any Neon branch except the sign-in branch. T
 1. Make a backup branch of `development` in the Neon Console.
 2. From `services/api`, with the owner's **direct** connection string for `development`:
    ```powershell
-   $env:VELORAUG_MIGRATION_DATABASE_URL = Read-Host -MaskInput "Owner URL (direct)"
+   $env:VELORAUG_MIGRATION_DATABASE_URL = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "Owner URL (direct)")).Password
    .\.venv\Scripts\python.exe -m alembic upgrade head
    Remove-Item Env:VELORAUG_MIGRATION_DATABASE_URL
    ```

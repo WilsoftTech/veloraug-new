@@ -57,12 +57,22 @@ Run from the repository root with the API's Python:
 `sheet` and `snapshot` read the catalogue (and, for `sheet`, synopses) from `VELORAUG_EVAL_DATABASE_URL`. Set it in the terminal only, to the **veloraug_app** connection of production, which sees published titles only. Both commands only read. `sheet --no-database` works without it but can't use synopses, so description queries get thin lists.
 
 ```powershell
-$env:VELORAUG_EVAL_DATABASE_URL = Read-Host -MaskInput "veloraug_app connection"
+$env:VELORAUG_EVAL_DATABASE_URL = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "veloraug_app connection")).Password
 services\api\.venv\Scripts\python.exe evaluations\semantic_search\evaltool.py sheet --split tuning --judge owner
 Remove-Item Env:VELORAUG_EVAL_DATABASE_URL
 ```
 
 Open the CSV in Excel, fill in `grade` (and `note` where useful), save it as CSV, then import it.
+
+## The benchmark (Phase 10)
+
+`benchmark.py` scores today's search, lexical, semantic and hybrid against the grades. It needs a database with migration 0033 and, for the AI systems, `VELORAUG_OPENAI_API_KEY`. It calls OpenAI only with `--spend`. See [docs/ai-search/10-benchmark.md](../../docs/ai-search/10-benchmark.md).
+
+| Command | What it does |
+| --- | --- |
+| `benchmark.py run --split tuning` | Writes `work/results-tuning-<time>.md` and `.json` |
+| `benchmark.py pool --split tuning --judge owner` | A sheet of every system's top 10 not graded yet |
+| `benchmark.py run --split heldout --final` | The final verdict: only once frozen |
 
 ## Rules the validator enforces
 
