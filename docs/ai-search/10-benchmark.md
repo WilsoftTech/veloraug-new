@@ -83,9 +83,11 @@ Nothing below has been run yet. Each step needs the owner's approval.
 2. **A development OpenAI key** (D6), in the terminal only.
 3. **Grades** for the tuning set (Phase 9).
 
+`Read-Host -AsSecureString` shows `*` as you type, in Windows PowerShell 5.1 and in PowerShell 7. Don't use `Read-Host -MaskInput`: it exists only in PowerShell 7, and 5.1 takes it as the prompt's text and shows what you type. That leaked a key on 24 Dec 2026.
+
 ```powershell
-$env:VELORAUG_EVAL_DATABASE_URL = Read-Host -MaskInput "veloraug_app on the benchmark branch"
-$env:VELORAUG_OPENAI_API_KEY = Read-Host -MaskInput "development OpenAI key"
+$env:VELORAUG_EVAL_DATABASE_URL = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "veloraug_app on the benchmark branch")).Password
+$env:VELORAUG_OPENAI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "development OpenAI key")).Password
 services\api\.venv\Scripts\python.exe evaluations\semantic_search\benchmark.py run --split tuning --spend
 services\api\.venv\Scripts\python.exe evaluations\semantic_search\benchmark.py pool --split tuning --judge owner
 # grade work\tuning-owner-pool.csv, import it with evaltool.py, then run again

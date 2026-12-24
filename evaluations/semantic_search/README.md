@@ -57,7 +57,7 @@ Run from the repository root with the API's Python:
 `sheet` and `snapshot` read the catalogue (and, for `sheet`, synopses) from `VELORAUG_EVAL_DATABASE_URL`. Set it in the terminal only, to the **veloraug_app** connection of production, which sees published titles only. Both commands only read. `sheet --no-database` works without it but can't use synopses, so description queries get thin lists.
 
 ```powershell
-$env:VELORAUG_EVAL_DATABASE_URL = Read-Host -MaskInput "veloraug_app connection"
+$env:VELORAUG_EVAL_DATABASE_URL = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "veloraug_app connection")).Password
 services\api\.venv\Scripts\python.exe evaluations\semantic_search\evaltool.py sheet --split tuning --judge owner
 Remove-Item Env:VELORAUG_EVAL_DATABASE_URL
 ```

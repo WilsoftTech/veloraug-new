@@ -3,7 +3,7 @@
 Run by the project owner, from services/api, with a development key in the
 terminal only:
 
-    $env:VELORAUG_OPENAI_API_KEY = Read-Host -MaskInput "OpenAI key"
+    $env:VELORAUG_OPENAI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString "OpenAI key")).Password
     .\\.venv\\Scripts\\python.exe scripts\\check_embeddings.py
     Remove-Item Env:VELORAUG_OPENAI_API_KEY
 
